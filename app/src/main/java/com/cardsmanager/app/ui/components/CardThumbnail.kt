@@ -47,7 +47,7 @@ fun CardThumbnail(card: CardRecord, modifier: Modifier = Modifier) {
     val palette = card.theme.palette()
     Box(
         modifier = modifier
-            .size(46.dp)
+            .size(44.dp)
             .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.12f))
             .clearAndSetSemantics {},
@@ -90,7 +90,7 @@ internal fun BoxScope.CardBackground(card: CardRecord, imageFile: (String?) -> F
                 )
                 onDrawBehind {
                     drawRect(glow)
-                    if (image != null) drawRect(scrim)
+                     drawRect(scrim)
                 }
             }
         )

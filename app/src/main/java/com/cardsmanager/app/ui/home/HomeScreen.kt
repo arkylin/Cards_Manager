@@ -1,5 +1,9 @@
 package com.cardsmanager.app.ui.home
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,11 +24,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -34,6 +45,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -41,11 +54,13 @@ import androidx.compose.ui.unit.dp
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.model.CardTheme
 import com.cardsmanager.app.ui.components.PrimaryActionButton
-import com.cardsmanager.app.ui.components.StackedCardList
+import com.cardsmanager.app.ui.components.AccordionCardPack
+import com.cardsmanager.app.ui.components.GlassSurface
 import com.cardsmanager.app.ui.theme.WalletAccent
 import com.cardsmanager.app.ui.theme.WalletBackground
 import com.cardsmanager.app.ui.theme.WalletDimens
-import com.cardsmanager.app.ui.theme.WalletSurfaceHigh
+import com.cardsmanager.app.ui.theme.WalletDanger
+import com.cardsmanager.app.ui.theme.WalletSurface
 import com.cardsmanager.app.ui.theme.WalletTextPrimary
 import com.cardsmanager.app.ui.theme.WalletTextSecondary
 import com.cardsmanager.app.ui.theme.palette
@@ -56,9 +71,16 @@ fun HomeScreen(
     cards: List<CardRecord>,
     imageFile: (String?) -> File?,
     loading: Boolean,
+    expandedCardId: String?,
+    onExpandedChange: (String?) -> Unit,
     onAdd: () -> Unit,
-    onCardClick: (CardRecord) -> Unit
+    onEdit: (CardRecord) -> Unit,
+    onDelete: (CardRecord) -> Unit
 ) {
+    val context = LocalContext.current
+    var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteConfirmed by rememberSaveable(pendingDeleteId) { mutableStateOf(false) }
+    val pendingDelete = cards.firstOrNull { it.id == pendingDeleteId }
     Column(Modifier.fillMaxSize().background(WalletBackground)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(
@@ -77,17 +99,16 @@ fun HomeScreen(
                 )
                 Text(
                     text = "共 ${cards.size} 张卡片",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = WalletTextSecondary,
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
-            IconButton(
-                onClick = onAdd,
-                modifier = Modifier.size(WalletDimens.touchTarget)
-                    .background(WalletSurfaceHigh, CircleShape)
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = "添加卡片", tint = WalletTextPrimary)
+            Box(Modifier.size(WalletDimens.touchTarget), contentAlignment = Alignment.Center) {
+                GlassSurface(Modifier.size(40.dp), shape = CircleShape) {}
+                IconButton(onClick = onAdd, modifier = Modifier.size(WalletDimens.touchTarget).testTag("home_add")) {
+                    Icon(Icons.Rounded.Add, contentDescription = "添加卡片", tint = WalletTextPrimary)
+                }
             }
         }
         when {
@@ -95,14 +116,46 @@ fun HomeScreen(
                 CircularProgressIndicator(color = WalletAccent)
             }
             cards.isEmpty() -> EmptyWallet(onAdd, Modifier.fillMaxWidth().weight(1f))
-            else -> StackedCardList(
-                cards = cards,
-                imageFile = imageFile,
-                onCardClick = onCardClick,
-                modifier = Modifier.fillMaxWidth().weight(1f)
-            )
+            else -> Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                .padding(horizontal = WalletDimens.screenPadding).padding(bottom = WalletDimens.sectionSpacing)) {
+                AccordionCardPack(
+                    cards = cards, imageFile = imageFile, expandedCardId = expandedCardId,
+                    onExpandedChange = onExpandedChange, onEdit = onEdit,
+                    onDelete = { pendingDeleteId = it.id },
+                    onCopy = { card ->
+                        val number = card.cardNumber?.takeIf { it.isNotBlank() }
+                        if (number == null) {
+                            Toast.makeText(context, "没有可复制的卡号", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("卡号", number))
+                            Toast.makeText(context, "卡号已复制", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                )
+            }
         }
     }
+    if (pendingDelete != null) AlertDialog(
+        onDismissRequest = { pendingDeleteId = null }, containerColor = WalletSurface,
+        titleContentColor = WalletTextPrimary, textContentColor = WalletTextSecondary,
+        title = { Text("删除这张卡片？", style = MaterialTheme.typography.titleLarge) },
+        text = { Text("删除后将同时移除本机保存的卡面照片，且无法恢复。", style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (!deleteConfirmed) {
+                        deleteConfirmed = true
+                        pendingDeleteId = null
+                        onDelete(pendingDelete)
+                    }
+                },
+                modifier = Modifier.testTag("delete_confirm"), enabled = !deleteConfirmed,
+                colors = ButtonDefaults.textButtonColors(contentColor = WalletDanger)
+            ) { Text("删除") }
+        },
+        dismissButton = { TextButton(onClick = { pendingDeleteId = null }) { Text("取消") } }
+    )
 }
 
 @Composable

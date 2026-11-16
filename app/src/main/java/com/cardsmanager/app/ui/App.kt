@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,9 +36,9 @@ import com.cardsmanager.app.model.CardDraft
 import com.cardsmanager.app.model.ImageSlot
 import com.cardsmanager.app.navigation.AppNavigator
 import com.cardsmanager.app.navigation.AppScreen
+import com.cardsmanager.app.settings.ThemeMode
 import com.cardsmanager.app.state.CardStore
 import com.cardsmanager.app.ui.camera.CameraCaptureScreen
-import com.cardsmanager.app.ui.detail.CardDetailScreen
 import com.cardsmanager.app.ui.form.CardFormScreen
 import com.cardsmanager.app.ui.home.HomeScreen
 import com.cardsmanager.app.ui.theme.CardsManagerTheme
@@ -46,7 +47,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun App() {
-    CardsManagerTheme {
+    CardsManagerTheme(mode = ThemeMode.DARK) {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val store = remember { CardStore(CardRepository(context)) }
@@ -55,8 +56,19 @@ fun App() {
         var draft by remember { mutableStateOf<CardDraft?>(null) }
         var importing by remember { mutableStateOf(false) }
         var pendingSlot by remember { mutableStateOf(ImageSlot.FRONT) }
+        var expandedCardId by rememberSaveable { mutableStateOf<String?>(null) }
+        var deletingCardId by remember { mutableStateOf<String?>(null) }
 
         LaunchedEffect(Unit) { store.load() }
+        LaunchedEffect(store.loading, store.cards.toList()) {
+            if (!store.loading) {
+                if (store.cards.isEmpty()) {
+                    expandedCardId = null
+                } else if (store.cards.none { it.id == expandedCardId }) {
+                    expandedCardId = store.cards.first().id
+                }
+            }
+        }
         LaunchedEffect(store.loadWarning) {
             store.loadWarning?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
         }
@@ -164,8 +176,28 @@ fun App() {
                         cards = store.cards,
                         imageFile = { name -> store.imageFile(name) },
                         loading = store.loading,
+                        expandedCardId = expandedCardId,
+                        onExpandedChange = { expandedCardId = it },
                         onAdd = { startAdd() },
-                        onCardClick = { card -> navigator.push(AppScreen.Detail(card.id)) }
+                        onEdit = { card -> startEdit(card.id) },
+                        onDelete = { card ->
+                            if (deletingCardId == null) {
+                                deletingCardId = card.id
+                                scope.launch {
+                                    try {
+                                        if (store.delete(card)) {
+                                            if (expandedCardId == card.id) {
+                                                expandedCardId = store.cards.firstOrNull()?.id
+                                            }
+                                        } else {
+                                            toast(store.error ?: "删除失败")
+                                        }
+                                    } finally {
+                                        deletingCardId = null
+                                    }
+                                }
+                            }
+                        }
                     )
 
                     is AppScreen.Form -> {
@@ -194,38 +226,12 @@ fun App() {
                                         scope.launch {
                                             val saved = store.save(validated)
                                             if (saved != null) {
-                                                if (screen.editId != null && navigator.canPop()) {
-                                                    navigator.pop()
-                                                } else {
-                                                    navigator.reset(AppScreen.Home)
-                                                }
+                                                expandedCardId = saved.id
+                                                navigator.reset(AppScreen.Home)
                                                 draft = null
                                             } else {
                                                 toast(store.error ?: "保存失败")
                                             }
-                                        }
-                                    }
-                                }
-                            )
-                        }
-                    }
-
-                    is AppScreen.Detail -> {
-                        val card = store.find(screen.cardId)
-                        if (card == null) {
-                            LaunchedEffect(Unit) { navigator.reset(AppScreen.Home) }
-                        } else {
-                            CardDetailScreen(
-                                card = card,
-                                imageFile = { name -> store.imageFile(name) },
-                                onBack = { handleBack() },
-                                onEdit = { startEdit(card.id) },
-                                onDelete = {
-                                    scope.launch {
-                                        if (store.delete(card)) {
-                                            navigator.reset(AppScreen.Home)
-                                        } else {
-                                            toast(store.error ?: "删除失败")
                                         }
                                     }
                                 }
