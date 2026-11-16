@@ -86,6 +86,7 @@ fun SettingsScreen(
     var settingLock by remember { mutableStateOf(false) }
     var confirmDisable by remember { mutableStateOf(false) }
     var showPasswordDialog by remember { mutableStateOf(false) }
+    var showPlainWarning by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var passwordConfirm by remember { mutableStateOf("") }
     var exporting by remember { mutableStateOf(false) }
@@ -287,7 +288,7 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChoicePill("导出明文 ZIP", true) { startPlainExport() }
+                    ChoicePill("导出明文 ZIP", true) { showPlainWarning = true }
                     ChoicePill("加密导出 ZIP", false) { showPasswordDialog = true }
                 }
                 if (exporting) {
@@ -393,6 +394,33 @@ fun SettingsScreen(
                     passwordConfirm = ""
                     showPasswordDialog = false
                 }) { Text("取消", color = colors.textSecondary) }
+            }
+        )
+    }
+
+    if (showPlainWarning) {
+        AlertDialog(
+            onDismissRequest = { showPlainWarning = false },
+            containerColor = colors.surface,
+            titleContentColor = colors.textPrimary,
+            textContentColor = colors.textSecondary,
+            title = { Text("导出明文 ZIP？", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    "明文 ZIP 不含加密，保存到下载目录后可被其他应用或电脑读取。需要保密时请使用加密导出。",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showPlainWarning = false
+                    startPlainExport()
+                }) { Text("仍要导出", color = colors.danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPlainWarning = false }) {
+                    Text("取消", color = colors.textSecondary)
+                }
             }
         )
     }

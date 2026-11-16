@@ -32,6 +32,18 @@ object StorageMigration {
                 }
             }
 
+            val legacyCorrupt = File(filesDir, "cards.json.corrupt")
+            if (legacyCorrupt.exists()) {
+                val target = File(filesDir, "cards.enc.corrupt")
+                if (!target.exists()) {
+                    val encrypted = crypto.encrypt(legacyCorrupt.readBytes())
+                    if (encrypted != null && writeAtomically(target, encrypted)) {
+                        legacyCorrupt.delete()
+                    } else {
+                        migrated = false
+                    }
+                }
+            }
             imagesDir.listFiles()?.forEach { image ->
                 if (!image.name.endsWith(".enc") && !image.name.endsWith(".tmp")) {
                     val encrypted = crypto.encrypt(image.readBytes())

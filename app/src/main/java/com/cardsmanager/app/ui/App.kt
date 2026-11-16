@@ -56,6 +56,7 @@ import com.cardsmanager.app.security.BiometricHelper
 import com.cardsmanager.app.security.BootstrapResult
 import com.cardsmanager.app.security.CryptoManager
 import com.cardsmanager.app.security.StorageMigration
+import com.cardsmanager.app.security.TransientDataCleaner
 import com.cardsmanager.app.security.WalletSecurity
 import com.cardsmanager.app.settings.SettingsStore
 import com.cardsmanager.app.state.CardStore
@@ -102,6 +103,7 @@ private fun WalletRoot(settings: SettingsStore) {
     val biometricEnabled = remember(lockVersion) { crypto.isBiometricEnabled() }
 
     suspend fun enterSession() {
+        withContext(Dispatchers.IO) { TransientDataCleaner.clean(context) }
         StorageMigration.migrate(context, crypto)
         unlocked = true
         keyLost = false
