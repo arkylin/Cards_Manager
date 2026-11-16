@@ -13,3 +13,6 @@ captures/
 *.jks
 *.keystore
 artifacts/
+.release/
+keystore.properties
+dist/
