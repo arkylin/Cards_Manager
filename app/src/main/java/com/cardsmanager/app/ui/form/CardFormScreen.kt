@@ -130,13 +130,13 @@ fun CardFormScreen(
                             CardCategory.entries.forEach { category ->
                                 val selected = draft.category == category
                                 GlassSurface(shape = CircleShape,
-                                    fill = if (selected) colors.accent.copy(alpha = 0.25f) else colors.glassFill) {
+                                    fill = if (selected) colors.accentButton else colors.glassFill) {
                                     Box(Modifier.heightIn(min = WalletDimens.touchTarget).clip(CircleShape)
                                         .selectable(selected, role = Role.RadioButton,
                                             onClick = { onDraftChange(draft.copy(category = category)) })
                                         .padding(horizontal = 16.dp, vertical = 12.dp), Alignment.Center) {
                                         Text(category.label, style = MaterialTheme.typography.bodyMedium,
-                                            color = if (selected) colors.textPrimary else colors.textSecondary)
+                                            color = if (selected) colors.onAccent else colors.textSecondary)
                                     }
                                 }
                             }
@@ -228,7 +228,7 @@ fun CardFormScreen(
             Box(Modifier.fillMaxWidth().height(54.dp).testTag("form_save")
                 .semantics { contentDescription = "保存卡片" }
                 .clip(RoundedCornerShape(WalletDimens.controlRadius))
-                .background(if (canSave) Brush.linearGradient(listOf(colors.accentButton, CardTheme.VIOLET.palette().gradient[1]))
+                .background(if (canSave) Brush.linearGradient(listOf(colors.accentButton, colors.accentButton))
                     else Brush.linearGradient(listOf(colors.glassFillStrong, colors.glassFillStrong)))
                 .clickable(enabled = canSave, role = Role.Button, onClick = onSave), Alignment.Center) {
                 if (saving) CircularProgressIndicator(Modifier.size(22.dp),

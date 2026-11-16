@@ -279,7 +279,7 @@ private fun TypePill(label: String, selected: Boolean, onClick: () -> Unit) {
         GlassSurface(
             Modifier.height(40.dp),
             shape = CircleShape,
-            fill = if (selected) colors.accent.copy(alpha = 0.35f) else colors.glassFill
+            fill = if (selected) colors.accentButton else colors.glassFill
         ) {
             Box(
                 Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
@@ -287,7 +287,7 @@ private fun TypePill(label: String, selected: Boolean, onClick: () -> Unit) {
             ) {
                 Text(
                     text = label,
-                    color = if (selected) colors.textPrimary else colors.textSecondary,
+                    color = if (selected) colors.onAccent else colors.textSecondary,
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
