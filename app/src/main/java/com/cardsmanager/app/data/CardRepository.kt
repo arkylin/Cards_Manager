@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.model.ImageSlot
+import com.cardsmanager.app.security.CryptoManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -17,10 +18,13 @@ data class WalletLoadResult(
     val warning: String? = null
 )
 
-class CardRepository(context: Context) {
+class CardRepository(
+    context: Context,
+    private val crypto: CryptoManager
+) {
     private val appContext = context.applicationContext
     private val paths = StoragePaths(appContext)
-    private val images = ImageStore(paths, appContext.contentResolver)
+    private val images = ImageStore(paths, appContext.contentResolver, crypto)
 
     suspend fun load(): WalletLoadResult = withContext(Dispatchers.IO) {
         paths.ensureDirectories()
@@ -35,13 +39,14 @@ class CardRepository(context: Context) {
             }
         }
 
-        val raw = try {
-            paths.cardsFile.readText()
+        val rawBytes = try {
+            paths.cardsFile.readBytes()
         } catch (_: Throwable) {
             return@withContext WalletLoadResult(emptyList(), "无法读取卡片数据，原始文件已保留")
         }
 
-        val decoded = tryDecode(raw)
+        val raw = crypto.decrypt(rawBytes)?.toString(Charsets.UTF_8)
+        val decoded = raw?.let(::tryDecode)
         if (decoded != null && decoded.skipped == 0) {
             return@withContext WalletLoadResult(decoded.cards.sortedByDescending { it.createdAt })
         }
@@ -49,12 +54,12 @@ class CardRepository(context: Context) {
         if (decoded == null) {
             val recovered = recoverFromBackup()
             if (recovered != null) {
-                backupCorrupt(raw)
+                backupCorrupt(rawBytes)
                 return@withContext WalletLoadResult(recovered, "已从卡片数据备份恢复")
             }
         }
 
-        backupCorrupt(raw)
+        backupCorrupt(rawBytes)
         return@withContext if (decoded != null) {
             WalletLoadResult(
                 decoded.cards.sortedByDescending { it.createdAt },
@@ -82,7 +87,8 @@ class CardRepository(context: Context) {
     }
 
     private fun readsValid(file: File): Boolean = try {
-        tryDecode(file.readText())?.skipped == 0
+        val plain = crypto.decrypt(file.readBytes())?.toString(Charsets.UTF_8)
+        plain != null && tryDecode(plain)?.skipped == 0
     } catch (_: Throwable) {
         false
     }
@@ -95,30 +101,33 @@ class CardRepository(context: Context) {
 
     private fun recoverFromBackup(): List<CardRecord>? {
         if (!paths.cardsBackupFile.exists()) return null
-        val raw = try {
-            paths.cardsBackupFile.readText()
+        val bytes = try {
+            paths.cardsBackupFile.readBytes()
         } catch (_: Throwable) {
             return null
         }
+        val raw = crypto.decrypt(bytes)?.toString(Charsets.UTF_8) ?: return null
         val decoded = tryDecode(raw) ?: return null
         if (decoded.skipped > 0) return null
-        writePayload(raw)
+        writeEncryptedBytes(bytes)
         return decoded.cards.sortedByDescending { it.createdAt }
     }
 
     private fun writePayload(payload: String): Boolean {
-        val bytes = payload.toByteArray(Charsets.UTF_8)
-        return try {
-            FileOutputStream(paths.cardsNewFile).use { out ->
-                out.write(bytes)
-                out.flush()
-                out.fd.sync()
-            }
-            replaceAtomically(paths.cardsNewFile, paths.cardsFile)
-        } catch (_: Throwable) {
-            paths.cardsNewFile.delete()
-            false
+        val encrypted = crypto.encrypt(payload.toByteArray(Charsets.UTF_8)) ?: return false
+        return writeEncryptedBytes(encrypted)
+    }
+
+    private fun writeEncryptedBytes(bytes: ByteArray): Boolean = try {
+        FileOutputStream(paths.cardsNewFile).use { out ->
+            out.write(bytes)
+            out.flush()
+            out.fd.sync()
         }
+        replaceAtomically(paths.cardsNewFile, paths.cardsFile)
+    } catch (_: Throwable) {
+        paths.cardsNewFile.delete()
+        false
     }
 
     private fun replaceAtomically(source: File, target: File): Boolean = try {
@@ -138,9 +147,9 @@ class CardRepository(context: Context) {
         }
     }
 
-    private fun backupCorrupt(raw: String) {
+    private fun backupCorrupt(raw: ByteArray) {
         try {
-            paths.cardsCorruptFile.writeText(raw)
+            paths.cardsCorruptFile.writeBytes(raw)
         } catch (_: Throwable) {
             // Recovery copy is best-effort; the primary file is never deleted.
         }

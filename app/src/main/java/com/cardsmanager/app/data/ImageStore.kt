@@ -7,14 +7,19 @@ import android.graphics.Matrix
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import com.cardsmanager.app.model.ImageSlot
+import com.cardsmanager.app.security.CryptoManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 class ImageStore(
     private val paths: StoragePaths,
-    private val resolver: ContentResolver
+    private val resolver: ContentResolver,
+    private val crypto: CryptoManager
 ) {
     suspend fun import(uri: Uri, cardId: String, slot: ImageSlot): String? =
         withContext(Dispatchers.IO) {
@@ -58,28 +63,39 @@ class ImageStore(
         if (scaled !== rotated && !rotated.isRecycled) rotated.recycle()
 
         val filename = "$cardId-${slot.name.lowercase()}-${System.currentTimeMillis()}.jpg"
-        val temp = File(paths.imagesDir, "$filename.tmp")
-        val target = File(paths.imagesDir, filename)
-        var success = false
-        try {
-            FileOutputStream(temp).use { out ->
-                success = scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
-                out.flush()
-                out.fd.sync()
-            }
-        } catch (_: Throwable) {
-            success = false
+        val plain = ByteArrayOutputStream()
+        val compressed = try {
+            scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, plain)
         } finally {
             scaled.recycle()
         }
-        if (!success) {
+        if (!compressed) return null
+        val encrypted = crypto.encrypt(plain.toByteArray()) ?: return null
+        return if (writeAtomically(paths.imageFile(filename), encrypted)) filename else null
+    }
+
+    private fun writeAtomically(target: File, bytes: ByteArray): Boolean {
+        val temp = File(target.parentFile, target.name + ".tmp")
+        return try {
+            FileOutputStream(temp).use { out ->
+                out.write(bytes)
+                out.flush()
+                out.fd.sync()
+            }
+            try {
+                Files.move(
+                    temp.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (_: Throwable) {
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+            true
+        } catch (_: Throwable) {
             temp.delete()
-            return null
-        }
-        if (target.exists()) target.delete()
-        return if (temp.renameTo(target)) filename else {
-            temp.delete()
-            null
+            false
         }
     }
 
@@ -128,17 +144,28 @@ class ImageStore(
 
     fun load(file: File?, maxEdge: Int): Bitmap? {
         if (file == null || !file.exists()) return null
-        return try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight, maxEdge)
-            }
-            BitmapFactory.decodeFile(file.absolutePath, options)
-        } catch (_: Throwable) {
-            null
+        val bytes = decryptBytes(file) ?: return null
+        return decodeSampled(bytes, maxEdge)
+    }
+
+    private fun decryptBytes(file: File): ByteArray? = try {
+        if (file.name.endsWith(StoragePaths.ENCRYPTED_SUFFIX)) {
+            crypto.decryptFile(file)
+        } else {
+            file.readBytes()
         }
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun decodeSampled(bytes: ByteArray, maxEdge: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight, maxEdge)
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
 
     fun delete(name: String?) {

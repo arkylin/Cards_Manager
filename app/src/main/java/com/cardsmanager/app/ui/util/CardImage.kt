@@ -6,21 +6,38 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.cardsmanager.app.data.StoragePaths
+import com.cardsmanager.app.security.WalletSecurity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-fun decodeCardBitmap(path: String, maxEdge: Int = 1080): Bitmap? {
+fun decodeCardBitmap(path: String, maxEdge: Int = 1080): Bitmap? =
+    decodeCardBitmap(File(path), maxEdge)
+
+fun decodeCardBitmap(file: File?, maxEdge: Int = 1080): Bitmap? {
+    if (file == null || !file.exists()) return null
+    val bytes = try {
+        if (file.name.endsWith(StoragePaths.ENCRYPTED_SUFFIX)) {
+            WalletSecurity.crypto?.decryptFile(file)
+        } else {
+            file.readBytes()
+        }
+    } catch (_: Throwable) {
+        null
+    } ?: return null
     return try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(path, bounds)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
         while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > maxEdge) {
             sample *= 2
         }
-        BitmapFactory.decodeFile(
-            path,
+        BitmapFactory.decodeByteArray(
+            bytes,
+            0,
+            bytes.size,
             BitmapFactory.Options().apply { inSampleSize = sample }
         )
     } catch (_: Throwable) {
@@ -33,7 +50,7 @@ fun rememberCardImage(file: File?, maxEdge: Int = 1080): ImageBitmap? {
     val path = file?.absolutePath
     return produceState<ImageBitmap?>(initialValue = null, path, maxEdge) {
         value = withContext(Dispatchers.IO) {
-            path?.let { decodeCardBitmap(it, maxEdge)?.asImageBitmap() }
+            decodeCardBitmap(file, maxEdge)?.asImageBitmap()
         }
     }.value
 }

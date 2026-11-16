@@ -10,9 +10,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.cardsmanager.app.ui.theme.WalletAccentButton
+import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletDimens
-import com.cardsmanager.app.ui.theme.WalletTextPrimary
 
 @Composable
 fun PrimaryActionButton(
@@ -21,14 +20,15 @@ fun PrimaryActionButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
+    val colors = LocalWalletColors.current
     Button(
         onClick = onClick,
         modifier = modifier.heightIn(min = WalletDimens.touchTarget),
         enabled = enabled,
         shape = RoundedCornerShape(WalletDimens.controlRadius),
         colors = ButtonDefaults.buttonColors(
-            containerColor = WalletAccentButton,
-            contentColor = WalletTextPrimary
+            containerColor = colors.accentButton,
+            contentColor = colors.onAccent
         )
     ) {
         Text(

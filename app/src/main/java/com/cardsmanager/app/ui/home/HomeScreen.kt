@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -56,13 +57,8 @@ import com.cardsmanager.app.model.CardTheme
 import com.cardsmanager.app.ui.components.PrimaryActionButton
 import com.cardsmanager.app.ui.components.AccordionCardPack
 import com.cardsmanager.app.ui.components.GlassSurface
-import com.cardsmanager.app.ui.theme.WalletAccent
-import com.cardsmanager.app.ui.theme.WalletBackground
+import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletDimens
-import com.cardsmanager.app.ui.theme.WalletDanger
-import com.cardsmanager.app.ui.theme.WalletSurface
-import com.cardsmanager.app.ui.theme.WalletTextPrimary
-import com.cardsmanager.app.ui.theme.WalletTextSecondary
 import com.cardsmanager.app.ui.theme.palette
 import java.io.File
 
@@ -74,14 +70,16 @@ fun HomeScreen(
     expandedCardId: String?,
     onExpandedChange: (String?) -> Unit,
     onAdd: () -> Unit,
+    onSettings: () -> Unit,
     onEdit: (CardRecord) -> Unit,
     onDelete: (CardRecord) -> Unit
 ) {
+    val colors = LocalWalletColors.current
     val context = LocalContext.current
     var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteConfirmed by rememberSaveable(pendingDeleteId) { mutableStateOf(false) }
     val pendingDelete = cards.firstOrNull { it.id == pendingDeleteId }
-    Column(Modifier.fillMaxSize().background(WalletBackground)) {
+    Column(Modifier.fillMaxSize().background(colors.background)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(
                 horizontal = WalletDimens.screenPadding,
@@ -94,26 +92,32 @@ fun HomeScreen(
                 Text(
                     text = "卡包",
                     style = MaterialTheme.typography.displayLarge,
-                    color = WalletTextPrimary,
+                    color = colors.textPrimary,
                     modifier = Modifier.semantics { heading() }
                 )
                 Text(
                     text = "共 ${cards.size} 张卡片",
                     style = MaterialTheme.typography.bodySmall,
-                    color = WalletTextSecondary,
+                    color = colors.textSecondary,
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
             Box(Modifier.size(WalletDimens.touchTarget), contentAlignment = Alignment.Center) {
                 GlassSurface(Modifier.size(40.dp), shape = CircleShape) {}
+                IconButton(onClick = onSettings, modifier = Modifier.size(WalletDimens.touchTarget)) {
+                    Icon(Icons.Rounded.Settings, contentDescription = "设置", tint = colors.textPrimary)
+                }
+            }
+            Box(Modifier.size(WalletDimens.touchTarget), contentAlignment = Alignment.Center) {
+                GlassSurface(Modifier.size(40.dp), shape = CircleShape) {}
                 IconButton(onClick = onAdd, modifier = Modifier.size(WalletDimens.touchTarget).testTag("home_add")) {
-                    Icon(Icons.Rounded.Add, contentDescription = "添加卡片", tint = WalletTextPrimary)
+                    Icon(Icons.Rounded.Add, contentDescription = "添加卡片", tint = colors.textPrimary)
                 }
             }
         }
         when {
             loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = WalletAccent)
+                CircularProgressIndicator(color = colors.accent)
             }
             cards.isEmpty() -> EmptyWallet(onAdd, Modifier.fillMaxWidth().weight(1f))
             else -> Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
@@ -137,8 +141,8 @@ fun HomeScreen(
         }
     }
     if (pendingDelete != null) AlertDialog(
-        onDismissRequest = { pendingDeleteId = null }, containerColor = WalletSurface,
-        titleContentColor = WalletTextPrimary, textContentColor = WalletTextSecondary,
+        onDismissRequest = { pendingDeleteId = null }, containerColor = colors.surface,
+        titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
         title = { Text("删除这张卡片？", style = MaterialTheme.typography.titleLarge) },
         text = { Text("删除后将同时移除本机保存的卡面照片，且无法恢复。", style = MaterialTheme.typography.bodyMedium) },
         confirmButton = {
@@ -151,7 +155,7 @@ fun HomeScreen(
                     }
                 },
                 modifier = Modifier.testTag("delete_confirm"), enabled = !deleteConfirmed,
-                colors = ButtonDefaults.textButtonColors(contentColor = WalletDanger)
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.danger)
             ) { Text("删除") }
         },
         dismissButton = { TextButton(onClick = { pendingDeleteId = null }) { Text("取消") } }
@@ -160,6 +164,7 @@ fun HomeScreen(
 
 @Composable
 private fun EmptyWallet(onAdd: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = LocalWalletColors.current
     BoxWithConstraints(modifier) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
@@ -173,13 +178,13 @@ private fun EmptyWallet(onAdd: () -> Unit, modifier: Modifier = Modifier) {
             Text(
                 text = "还没有卡片",
                 style = MaterialTheme.typography.headlineMedium,
-                color = WalletTextPrimary,
+                color = colors.textPrimary,
                 textAlign = TextAlign.Center
             )
             Text(
                 text = "拍照或从相册添加你的第一张卡",
                 style = MaterialTheme.typography.bodyMedium,
-                color = WalletTextSecondary,
+                color = colors.textSecondary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = WalletDimens.itemSpacing)
             )
@@ -191,7 +196,7 @@ private fun EmptyWallet(onAdd: () -> Unit, modifier: Modifier = Modifier) {
             Text(
                 text = "卡券、门票与会员卡都能收纳于此",
                 style = MaterialTheme.typography.bodySmall,
-                color = WalletTextSecondary,
+                color = colors.textSecondary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = WalletDimens.emptyStateSpacing)
             )

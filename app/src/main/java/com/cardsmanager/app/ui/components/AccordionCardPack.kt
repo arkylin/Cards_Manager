@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.ui.home.ExpandedCardPanel
 import com.cardsmanager.app.ui.theme.WalletDimens
-import com.cardsmanager.app.ui.theme.WalletTextSecondary
+import androidx.compose.ui.graphics.Color
 import java.io.File
 
 @Composable
@@ -121,9 +121,9 @@ fun AccordionCardPack(
                                     .semantics { contentDescription = "下拉切换下一张卡片" },
                                 contentAlignment = Alignment.BottomCenter
                             ) {
-                                GlassSurface(Modifier.padding(bottom = 6.dp).size(44.dp, 12.dp), shape = CircleShape) {
+                                GlassSurface(Modifier.padding(bottom = 6.dp).size(44.dp, 12.dp), shape = CircleShape, fill = Color.Black.copy(alpha = 0.25f)) {
                                     Box(Modifier.align(Alignment.Center).size(24.dp, 3.dp)
-                                        .background(WalletTextSecondary, CircleShape))
+                                        .background(Color.White.copy(alpha = 0.55f), CircleShape))
                                 }
                             }
                         }

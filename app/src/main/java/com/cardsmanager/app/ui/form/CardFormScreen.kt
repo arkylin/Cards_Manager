@@ -61,25 +61,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.cardsmanager.app.ui.theme.LocalWalletColors
 import androidx.compose.ui.unit.sp
 import com.cardsmanager.app.model.CardCategory
 import com.cardsmanager.app.model.CardDraft
 import com.cardsmanager.app.model.CardTheme
 import com.cardsmanager.app.model.ImageSlot
 import com.cardsmanager.app.ui.components.GlassSurface
-import com.cardsmanager.app.ui.theme.WalletAccent
-import com.cardsmanager.app.ui.theme.WalletAccentButton
-import com.cardsmanager.app.ui.theme.WalletBackground
-import com.cardsmanager.app.ui.theme.WalletDanger
 import com.cardsmanager.app.ui.theme.WalletDimens
-import com.cardsmanager.app.ui.theme.WalletDivider
-import com.cardsmanager.app.ui.theme.WalletScrim
-import com.cardsmanager.app.ui.theme.WalletGlassBorder
-import com.cardsmanager.app.ui.theme.WalletGlassFill
-import com.cardsmanager.app.ui.theme.WalletGlassFillStrong
-import com.cardsmanager.app.ui.theme.WalletGlassSheen
-import com.cardsmanager.app.ui.theme.WalletTextPrimary
-import com.cardsmanager.app.ui.theme.WalletTextSecondary
 import com.cardsmanager.app.ui.theme.palette
 import com.cardsmanager.app.ui.util.rememberCardImage
 import java.io.File
@@ -96,30 +85,31 @@ fun CardFormScreen(
     onBack: () -> Unit,
     onSave: () -> Unit
 ) {
+    val colors = LocalWalletColors.current
     val title = if (draft.isEditing) "编辑卡片" else "添加卡片"
     val canSave = !saving && !importing
-    Column(Modifier.fillMaxSize().background(WalletBackground).imePadding()) {
+    Column(Modifier.fillMaxSize().background(colors.background).imePadding()) {
         Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = WalletDimens.screenPadding)) {
             IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)
                 .size(WalletDimens.touchTarget)) {
-                GlassSurface(Modifier.size(40.dp), shape = CircleShape, fill = WalletGlassFillStrong) {
+                GlassSurface(Modifier.size(40.dp), shape = CircleShape, fill = colors.glassFillStrong) {
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
                         Icon(Icons.Rounded.ArrowBackIosNew, "返回", Modifier.size(18.dp),
-                            tint = WalletTextPrimary)
+                            tint = colors.textPrimary)
                     }
                 }
             }
-            Text(title, Modifier.align(Alignment.Center), color = WalletTextPrimary,
+            Text(title, Modifier.align(Alignment.Center), color = colors.textPrimary,
                 style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = onSave, enabled = canSave, modifier = Modifier.align(Alignment.CenterEnd),
-                colors = ButtonDefaults.textButtonColors(contentColor = WalletAccent)) {
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.accent)) {
                 Text("保存", style = MaterialTheme.typography.labelLarge)
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())
             .padding(horizontal = WalletDimens.screenPadding).padding(top = 16.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text(title, color = WalletTextPrimary,
+            Text(title, color = colors.textPrimary,
                 style = MaterialTheme.typography.displayLarge.copy(fontSize = 30.sp, lineHeight = 36.sp),
                 fontWeight = FontWeight.Bold)
             FormCardPreview(draft, imageFile)
@@ -131,40 +121,40 @@ fun CardFormScreen(
                         onDraftChange(draft.copy(name = value,
                             nameError = if (value.isNotBlank()) null else draft.nameError))
                     }
-                    HorizontalDivider(color = WalletDivider)
+                    HorizontalDivider(color = colors.divider)
                     Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("类别", Modifier.padding(horizontal = 16.dp), color = WalletTextSecondary,
+                        Text("类别", Modifier.padding(horizontal = 16.dp), color = colors.textSecondary,
                             style = MaterialTheme.typography.bodyMedium)
                         Row(Modifier.selectableGroup().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CardCategory.entries.forEach { category ->
                                 val selected = draft.category == category
                                 GlassSurface(shape = CircleShape,
-                                    fill = if (selected) WalletAccent.copy(alpha = 0.25f) else WalletGlassFill) {
+                                    fill = if (selected) colors.accent.copy(alpha = 0.25f) else colors.glassFill) {
                                     Box(Modifier.heightIn(min = WalletDimens.touchTarget).clip(CircleShape)
                                         .selectable(selected, role = Role.RadioButton,
                                             onClick = { onDraftChange(draft.copy(category = category)) })
                                         .padding(horizontal = 16.dp, vertical = 12.dp), Alignment.Center) {
                                         Text(category.label, style = MaterialTheme.typography.bodyMedium,
-                                            color = if (selected) WalletTextPrimary else WalletTextSecondary)
+                                            color = if (selected) colors.textPrimary else colors.textSecondary)
                                     }
                                 }
                             }
                         }
                     }
-                    HorizontalDivider(color = WalletDivider)
+                    HorizontalDivider(color = colors.divider)
                     FormTextField("卡号", draft.cardNumber, "卡号或会员编号") {
                         onDraftChange(draft.copy(cardNumber = it))
                     }
-                    HorizontalDivider(color = WalletDivider)
+                    HorizontalDivider(color = colors.divider)
                     FormTextField("持有人", draft.holder, "持卡人姓名") {
                         onDraftChange(draft.copy(holder = it))
                     }
-                    HorizontalDivider(color = WalletDivider)
+                    HorizontalDivider(color = colors.divider)
                     FormTextField("有效期", draft.validUntil, "例如 2027-12-31 或 永久") {
                         onDraftChange(draft.copy(validUntil = it))
                     }
-                    HorizontalDivider(color = WalletDivider)
+                    HorizontalDivider(color = colors.divider)
                     FormTextField("备注", draft.notes, "添加备注信息", multiline = true) {
                         onDraftChange(draft.copy(notes = it))
                     }
@@ -180,42 +170,42 @@ fun CardFormScreen(
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             GlassSurface(Modifier.width(64.dp).height(44.dp),
-                                shape = RoundedCornerShape(WalletDimens.controlRadius), fill = WalletGlassFillStrong) {
+                                shape = RoundedCornerShape(WalletDimens.controlRadius), fill = colors.glassFillStrong) {
                                 Box(Modifier.fillMaxSize(), Alignment.Center) {
                                     if (bitmap != null) Image(bitmap, "卡片${label}缩略图", Modifier.fillMaxSize(),
                                         contentScale = ContentScale.Crop)
-                                    else Icon(formCategoryIcon(draft.category), null, tint = WalletTextPrimary)
+                                    else Icon(formCategoryIcon(draft.category), null, tint = colors.textPrimary)
                                 }
                             }
-                            Text(label, Modifier.weight(1f), color = WalletTextPrimary,
+                            Text(label, Modifier.weight(1f), color = colors.textPrimary,
                                 style = MaterialTheme.typography.bodyMedium)
-                            GlassSurface(shape = CircleShape, fill = WalletGlassFillStrong) {
+                            GlassSurface(shape = CircleShape, fill = colors.glassFillStrong) {
                                 TextButton(onClick = { onOpenCamera(slot) }, enabled = !importing,
                                     modifier = Modifier.heightIn(min = WalletDimens.touchTarget)
                                         .testTag(if (front) "form_camera_front" else "form_camera_back"),
                                     shape = CircleShape, colors = ButtonDefaults.textButtonColors(
-                                        contentColor = WalletTextPrimary, disabledContentColor = WalletTextSecondary)) {
+                                        contentColor = colors.textPrimary, disabledContentColor = colors.textSecondary)) {
                                     Icon(Icons.Rounded.AddAPhoto, null, Modifier.size(16.dp))
                                     Text("拍照", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
-                            GlassSurface(shape = CircleShape, fill = WalletGlassFillStrong) {
+                            GlassSurface(shape = CircleShape, fill = colors.glassFillStrong) {
                                 TextButton(onClick = { onPickGallery(slot) }, enabled = !importing,
                                     modifier = Modifier.heightIn(min = WalletDimens.touchTarget)
                                         .testTag(if (front) "form_gallery_front" else "form_gallery_back"),
                                     shape = CircleShape, colors = ButtonDefaults.textButtonColors(
-                                        contentColor = WalletTextPrimary, disabledContentColor = WalletTextSecondary)) {
+                                        contentColor = colors.textPrimary, disabledContentColor = colors.textSecondary)) {
                                     Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(16.dp))
                                     Text("相册", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
                         }
-                        if (index == 0) HorizontalDivider(color = WalletDivider)
+                        if (index == 0) HorizontalDivider(color = colors.divider)
                     }
                 }
             }
             if (importing) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp),
-                color = WalletAccent, trackColor = WalletGlassFillStrong)
+                color = colors.accent, trackColor = colors.glassFillStrong)
             FormSectionTitle("卡面主题")
             GlassSurface(Modifier.fillMaxWidth(), contentPadding = PaddingValues(WalletDimens.itemSpacing)) {
                 Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -238,13 +228,13 @@ fun CardFormScreen(
             Box(Modifier.fillMaxWidth().height(54.dp).testTag("form_save")
                 .semantics { contentDescription = "保存卡片" }
                 .clip(RoundedCornerShape(WalletDimens.controlRadius))
-                .background(if (canSave) Brush.linearGradient(listOf(WalletAccentButton, CardTheme.VIOLET.palette().gradient[1]))
-                    else Brush.linearGradient(listOf(WalletGlassFillStrong, WalletGlassFillStrong)))
+                .background(if (canSave) Brush.linearGradient(listOf(colors.accentButton, CardTheme.VIOLET.palette().gradient[1]))
+                    else Brush.linearGradient(listOf(colors.glassFillStrong, colors.glassFillStrong)))
                 .clickable(enabled = canSave, role = Role.Button, onClick = onSave), Alignment.Center) {
                 if (saving) CircularProgressIndicator(Modifier.size(22.dp),
-                    color = WalletTextPrimary, strokeWidth = 2.dp)
+                    color = colors.onAccent, strokeWidth = 2.dp)
                 else Text("保存卡片", style = MaterialTheme.typography.labelLarge,
-                    color = if (canSave) WalletTextPrimary else WalletTextSecondary)
+                    color = if (canSave) colors.onAccent else colors.textTertiary)
             }
         }
     }
@@ -252,7 +242,8 @@ fun CardFormScreen(
 
 @Composable
 private fun FormSectionTitle(title: String) {
-    Text(title, Modifier.padding(top = 8.dp), color = WalletTextPrimary,
+    val colors = LocalWalletColors.current
+    Text(title, Modifier.padding(top = 8.dp), color = colors.textPrimary,
         style = MaterialTheme.typography.titleMedium)
 }
 
@@ -266,8 +257,9 @@ private fun FormTextField(
     multiline: Boolean = false,
     onValueChange: (String) -> Unit
 ) {
+    val colors = LocalWalletColors.current
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, color = WalletTextSecondary, style = MaterialTheme.typography.bodyMedium)
+        Text(label, color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
         OutlinedTextField(value = value, onValueChange = onValueChange,
             modifier = modifier.fillMaxWidth(), singleLine = !multiline, minLines = if (multiline) 3 else 1,
             placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyMedium) },
@@ -275,33 +267,34 @@ private fun FormTextField(
             keyboardOptions = KeyboardOptions.Default.copy(keyboardType = KeyboardType.Text),
             isError = error != null, shape = RoundedCornerShape(WalletDimens.controlRadius),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = WalletTextPrimary, unfocusedTextColor = WalletTextPrimary,
-                errorTextColor = WalletTextPrimary,
-                focusedContainerColor = WalletGlassFill, unfocusedContainerColor = Color.Transparent,
-                errorContainerColor = Color.Transparent, focusedBorderColor = WalletGlassBorder,
-                unfocusedBorderColor = WalletGlassBorder, errorBorderColor = WalletDanger,
-                cursorColor = WalletAccent, errorCursorColor = WalletAccent,
-                focusedPlaceholderColor = WalletTextSecondary, unfocusedPlaceholderColor = WalletTextSecondary,
-                errorPlaceholderColor = WalletTextSecondary))
-        if (error != null) Text(error, color = WalletDanger, style = MaterialTheme.typography.bodySmall)
+                focusedTextColor = colors.textPrimary, unfocusedTextColor = colors.textPrimary,
+                errorTextColor = colors.textPrimary,
+                focusedContainerColor = colors.glassFill, unfocusedContainerColor = Color.Transparent,
+                errorContainerColor = Color.Transparent, focusedBorderColor = colors.glassBorder,
+                unfocusedBorderColor = colors.glassBorder, errorBorderColor = colors.danger,
+                cursorColor = colors.accent, errorCursorColor = colors.accent,
+                focusedPlaceholderColor = colors.textSecondary, unfocusedPlaceholderColor = colors.textSecondary,
+                errorPlaceholderColor = colors.textSecondary))
+        if (error != null) Text(error, color = colors.danger, style = MaterialTheme.typography.bodySmall)
     }
 }
 
 @Composable
 private fun FormCardPreview(draft: CardDraft, imageFile: (String?) -> File?) {
+    val colors = LocalWalletColors.current
     val palette = draft.theme.palette()
     val image = rememberCardImage(imageFile(draft.frontImage), 720)
     GlassSurface(Modifier.fillMaxWidth(), contentPadding = PaddingValues(1.dp)) {
         Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(WalletDimens.glassRadius))
             .background(Brush.linearGradient(palette.gradient))) {
             if (image != null) Image(image, "卡片正面预览", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, WalletScrim))))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)))))
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                listOf(WalletGlassSheen, Color.Transparent, Color.Transparent))))
+                listOf(colors.glassSheen, Color.Transparent, Color.Transparent))))
             Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(draft.category.label, Modifier.background(WalletScrim, CircleShape)
+                    Text(draft.category.label, Modifier.background(Color.Black.copy(alpha = 0.65f), CircleShape)
                         .padding(horizontal = 12.dp, vertical = 6.dp), color = palette.onCard,
                         style = MaterialTheme.typography.labelMedium)
                     Icon(formCategoryIcon(draft.category), null, tint = palette.onCardSecondary)
