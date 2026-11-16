@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Back card -->
+    <path
+        android:fillColor="#3A3A46"
+        android:pathData="M33,26 H77 A7,7 0 0 1 84,33 V51 A7,7 0 0 1 77,58 H33 A7,7 0 0 1 26,51 V33 A7,7 0 0 1 33,26 Z" />
+
+    <!-- Middle card -->
+    <path
+        android:fillColor="#8B6CFF"
+        android:pathData="M29,36 H73 A7,7 0 0 1 80,43 V61 A7,7 0 0 1 73,68 H29 A7,7 0 0 1 22,61 V43 A7,7 0 0 1 29,36 Z" />
+
+    <!-- Front card -->
+    <path
+        android:fillColor="#0A84FF"
+        android:pathData="M37,46 H81 A7,7 0 0 1 88,53 V71 A7,7 0 0 1 81,78 H37 A7,7 0 0 1 30,71 V53 A7,7 0 0 1 37,46 Z" />
+
+    <!-- Chip / logo dot -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.92"
+        android:pathData="M76,55 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+
+    <!-- Card number hint -->
+    <path
+        android:pathData="M38,68 H62"
+        android:strokeColor="#FFFFFF"
+        android:strokeAlpha="0.75"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+</vector>
