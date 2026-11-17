@@ -1,0 +1,52 @@
+# 卡包 Cards Manager
+
+一个本地优先的 Android 卡包 / 票夹应用：iOS 27 风格手风琴卡包、拍照与相册导入、条码展示、本地加密、应用锁、ZIP 导出与明暗多风格主题。
+
+## 功能
+
+- 卡包：展开卡 230dp、折叠露边 64dp 的手风琴堆叠；Poster 式卡面；点击翻面。
+- 条码：会员/支付类 Code 128，票务类二维码，使用 ZXing 本地生成。
+- 导入：CameraX 拍照、系统 Photo Picker 选图；图片自动纠正方向并压缩。
+- 安全：卡片与图片 AES-256-GCM 加密；DEK 由 Android Keystore 或 PBKDF2 派生密钥包裹。
+- 锁：6 位 PIN 数字键盘、密码、3×3 手势、指纹；可设置自动锁定时间。
+- 导出：明文 ZIP 或密码加密 ZIP（CMZ1 容器），保存到 `Download/卡包`。
+- 主题：跟随系统 / 浅色 / 深色；玻璃 / 极简 / 暖阳三种风格。
+- 无网络权限：Manifest 中显式移除 `INTERNET` 与 `ACCESS_NETWORK_STATE`。
+
+## 构建
+
+需要 JDK 21 与 Android SDK（compileSdk 35）。
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+Release 签名通过环境变量 `RELEASE_KEYSTORE_PATH`、`RELEASE_KEYSTORE_PASSWORD`、`RELEASE_KEY_ALIAS`、`RELEASE_KEY_PASSWORD` 提供，或使用本地 `keystore.properties`（已忽略，不提交）。
+
+## 发布
+
+推送 `vMAJOR.MINOR.PATCH` 标签会触发 `.github/workflows/release.yml`：
+
+1. 运行单元测试并构建签名 release APK。
+2. 生成 APK 与 SHA256SUMS.txt。
+3. 创建 GitHub Release。
+
+`versionCode` 由语义版本计算，恒为 10 的倍数：
+
+```
+versionCode = MAJOR * 100000 + MINOR * 1000 + PATCH * 10
+```
+
+示例：`v1.0.0` → 100000，`v1.0.1` → 100010，`v1.1.0` → 101000。`MINOR`、`PATCH` 必须在 0–99；预发布标签不会被接受。
+
+## 安全边界
+
+- 应用私有目录中的卡片与图片均为密文；其他应用无法直接读取。
+- 明文 ZIP 导出是显式操作，会提示其可被其他应用/电脑读取；需要保密时请使用加密导出。
+- 忘记 PIN / 密码 / 手势后无法解密本地数据；指纹与导出是兜底。
+- 当前仓库的 Release 为私有仓库资产；如需公开下载，可将仓库设为 public。
+
+## 已知限制
+
+- 手势与指纹解锁的完整真机流程需手动验收。
+- 未实现 ZIP 导入；导出为单向备份。

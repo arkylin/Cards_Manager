@@ -6,8 +6,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val appVersionName = (findProperty("versionName") as String?) ?: "1.0.0"
-val appVersionCode = ((findProperty("versionCode") as String?) ?: "100000").toInt()
+val appVersionName = (findProperty("versionName") as String?) ?: "1.0.1"
+val appVersionCode = ((findProperty("versionCode") as String?) ?: "100010").toInt()
 require(appVersionCode > 0) { "versionCode must be positive" }
 require(appVersionCode % 10 == 0) {
     "versionCode must be a multiple of 10 (got $appVersionCode)"

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.CardsManager" parent="android:Theme.Material.NoActionBar">
+    <style name="CardsManagerBaseTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/wallet_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
@@ -8,4 +8,6 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:colorAccent">#8B6CFF</item>
     </style>
+
+    <style name="Theme.CardsManager" parent="@style/CardsManagerBaseTheme" />
 </resources>

@@ -133,8 +133,17 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           name: 卡包 ${{ steps.version.outputs.version }}
+          body: |
+            卡包 ${{ steps.version.outputs.version }}（versionCode ${{ steps.version.outputs.code }}）
+
+            - iOS 27 风格手风琴卡包与 Poster 卡面
+            - 拍照 / 相册导入与 Code 128 / QR 条码
+            - AES-256-GCM 本地加密与 PIN / 密码 / 手势 / 指纹锁
+            - 明暗主题与玻璃 / 极简 / 暖阳风格
+            - 无网络权限
+
+            下载 APK 后请核对 SHA256SUMS.txt。
           files: |
             dist/*.apk
             dist/SHA256SUMS.txt
-          generate_release_notes: true
           fail_on_unmatched_files: true
