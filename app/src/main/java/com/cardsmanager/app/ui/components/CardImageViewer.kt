@@ -50,25 +50,45 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.cardsmanager.app.model.CropQuad
+import com.cardsmanager.app.model.ImageSlot
 import com.cardsmanager.app.ui.util.rememberCardImage
 import java.io.File
 
 @Composable
 fun CardImageViewer(
     title: String,
-    file: File?,
-    crop: CropQuad?,
+    frontFile: File?,
+    frontCrop: CropQuad?,
+    backFile: File?,
+    backCrop: CropQuad?,
+    initialSide: ImageSlot = ImageSlot.FRONT,
     onDismiss: () -> Unit
 ) {
+    val startSide = when {
+        initialSide == ImageSlot.BACK && backFile != null -> ImageSlot.BACK
+        frontFile != null -> ImageSlot.FRONT
+        backFile != null -> ImageSlot.BACK
+        else -> ImageSlot.FRONT
+    }
+    var side by remember(startSide) { mutableStateOf(startSide) }
+    var showOriginal by remember(side) { mutableStateOf(false) }
+    val file = if (side == ImageSlot.FRONT) frontFile else backFile
+    val crop = if (side == ImageSlot.FRONT) frontCrop else backCrop
     val hasCrop = crop != null
-    var showOriginal by remember(file?.absolutePath) { mutableStateOf(false) }
+    val canSwitchSide = frontFile != null && backFile != null
+    val sideLabel = if (side == ImageSlot.FRONT) "正面" else "背面"
+    val versionLabel = when {
+        showOriginal -> "原图"
+        hasCrop -> "裁切后"
+        else -> "照片"
+    }
     val image = rememberCardImage(
         file,
         maxEdge = 2048,
         crop = if (showOriginal) null else crop
     )
-    var scale by remember(showOriginal) { mutableFloatStateOf(1f) }
-    var offset by remember(showOriginal) { mutableStateOf(Offset.Zero) }
+    var scale by remember(side, showOriginal) { mutableFloatStateOf(1f) }
+    var offset by remember(side, showOriginal) { mutableStateOf(Offset.Zero) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -88,7 +108,7 @@ fun CardImageViewer(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(showOriginal) {
+                    .pointerInput(side, showOriginal) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             val nextScale = (scale * zoom).coerceIn(1f, 4f)
                             scale = nextScale
@@ -109,7 +129,7 @@ fun CardImageViewer(
                 if (image != null) {
                     Image(
                         bitmap = image,
-                        contentDescription = if (showOriginal) "裁切前的原图" else "裁切后的卡面",
+                        contentDescription = "$sideLabel$versionLabel",
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
@@ -166,10 +186,26 @@ fun CardImageViewer(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (showOriginal) "裁切前的原图" else "裁切后的卡面",
+                        text = "$sideLabel · $versionLabel",
                         color = Color.White.copy(alpha = 0.62f),
                         fontSize = 12.sp
                     )
+                }
+                if (canSwitchSide) {
+                    ViewerToggle(
+                        text = "正面",
+                        selected = side == ImageSlot.FRONT,
+                        testTag = "card_viewer_front",
+                        onClick = { side = ImageSlot.FRONT }
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    ViewerToggle(
+                        text = "背面",
+                        selected = side == ImageSlot.BACK,
+                        testTag = "card_viewer_back",
+                        onClick = { side = ImageSlot.BACK }
+                    )
+                    Spacer(Modifier.width(4.dp))
                 }
                 if (hasCrop) {
                     ViewerToggle(
@@ -178,7 +214,7 @@ fun CardImageViewer(
                         testTag = "card_viewer_cropped",
                         onClick = { showOriginal = false }
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(4.dp))
                     ViewerToggle(
                         text = "原图",
                         selected = showOriginal,

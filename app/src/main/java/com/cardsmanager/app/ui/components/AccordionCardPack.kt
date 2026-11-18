@@ -1,13 +1,8 @@
 package com.cardsmanager.app.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -42,7 +37,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.cardsmanager.app.model.CardRecord
-import com.cardsmanager.app.ui.home.ExpandedCardPanel
 import com.cardsmanager.app.ui.theme.WalletDimens
 import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.rememberReduceMotion
@@ -55,9 +49,7 @@ fun AccordionCardPack(
     imageFile: (String?) -> File?,
     expandedCardId: String?,
     onExpandedChange: (String?) -> Unit,
-    onCopy: (CardRecord) -> Unit,
     onEdit: (CardRecord) -> Unit,
-    onDelete: (CardRecord) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalWalletColors.current
@@ -88,8 +80,13 @@ fun AccordionCardPack(
                     Column {
                         Box(Modifier.fillMaxWidth().height(viewportHeight).clipToBounds()) {
                             WalletCardFace(
-                                card, imageFile, expanded && flipped,
-                                onFlip = { if (expanded) flip() else select(card.id) },
+                                card = card,
+                                imageFile = imageFile,
+                                flipped = flipped,
+                                expanded = expanded,
+                                onFlip = { flip() },
+                                onSelect = { select(card.id) },
+                                onEdit = { onEdit(card) },
                                 cardHeight = expandedCardHeight,
                                 modifier = Modifier.fillMaxWidth()
                                     .wrapContentHeight(Alignment.Top, unbounded = true)
@@ -135,17 +132,6 @@ fun AccordionCardPack(
                                     .background(colors.textTertiary, CircleShape))
                             }
                         }
-                    }
-                    AnimatedVisibility(
-                        visible = expanded,
-                        enter = if (reduceMotion) fadeIn() else expandVertically(spring(dampingRatio = 0.88f, stiffness = 340f)) +
-                            fadeIn(spring(dampingRatio = 0.9f, stiffness = 420f)),
-                        exit = if (reduceMotion) fadeOut() else shrinkVertically(spring(dampingRatio = 0.92f, stiffness = 420f)) +
-                            fadeOut(spring(dampingRatio = 0.92f, stiffness = 500f))
-                    ) {
-                        ExpandedCardPanel(card = card, onBarcode = { flip() },
-                            onCopy = { onCopy(card) }, onEdit = { onEdit(card) }, onDelete = { onDelete(card) },
-                            modifier = Modifier.padding(top = 2.dp))
                     }
                 }
             }

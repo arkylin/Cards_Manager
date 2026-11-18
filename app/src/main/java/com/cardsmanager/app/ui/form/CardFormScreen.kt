@@ -2,6 +2,10 @@
 
 package com.cardsmanager.app.ui.form
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
@@ -37,7 +41,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.ZoomIn
@@ -61,6 +67,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -81,6 +88,7 @@ import com.cardsmanager.app.ui.components.ListDivider
 import com.cardsmanager.app.ui.components.ScrollEdgeScrim
 import com.cardsmanager.app.ui.components.SectionHeader
 import com.cardsmanager.app.ui.components.WalletBackdrop
+import com.cardsmanager.app.ui.components.WalletDialog
 import com.cardsmanager.app.ui.components.WalletTextField
 import com.cardsmanager.app.ui.components.WalletToolbar
 import com.cardsmanager.app.ui.theme.LocalWalletColors
@@ -105,9 +113,12 @@ fun CardFormScreen(
     onBack: () -> Unit,
     onSave: () -> Unit,
     onCropImage: (ImageSlot) -> Unit = {},
-    onRecognizeImage: (ImageSlot) -> Unit = {}
+    onRecognizeImage: (ImageSlot) -> Unit = {},
+    onDelete: (() -> Unit)? = null
 ) {
     val colors = LocalWalletColors.current
+    val context = LocalContext.current
+    var confirmDelete by remember(draft.id) { mutableStateOf(false) }
     val title = if (draft.isEditing) "编辑卡片" else "添加卡片"
     val supporting = if (draft.isEditing) {
         "修改会立即写回本机加密存储。"
@@ -177,6 +188,9 @@ fun CardFormScreen(
                 )
                 Spacer(Modifier.height(WalletSpacing.xl))
 
+                FormCardPreviewPager(draft, imageFile)
+
+                Spacer(Modifier.height(WalletSpacing.xl))
                 SectionHeader("卡片图片", supporting = "正面用于卡面展示，背面也会一并加密。")
                 GroupedSurface(Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth()) {
@@ -204,8 +218,6 @@ fun CardFormScreen(
                         trackColor = colors.divider
                     )
                 }
-                Spacer(Modifier.height(WalletSpacing.xl))
-                FormCardPreviewPager(draft, imageFile)
 
                 Spacer(Modifier.height(WalletSpacing.xxl))
                 SectionHeader("卡片信息")
@@ -299,6 +311,50 @@ fun CardFormScreen(
                     }
                 }
 
+                if (draft.isEditing && (draft.cardNumber.isNotBlank() || onDelete != null)) {
+                    Spacer(Modifier.height(WalletSpacing.xxl))
+                    SectionHeader("管理")
+                    GroupedSurface(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth()) {
+                            if (draft.cardNumber.isNotBlank()) {
+                                ManagementRow(
+                                    icon = Icons.Rounded.ContentCopy,
+                                    title = "复制卡号",
+                                    testTag = "form_copy_number",
+                                    onClick = {
+                                        val clipboard = context.getSystemService(
+                                            Context.CLIPBOARD_SERVICE
+                                        ) as ClipboardManager
+                                        clipboard.setPrimaryClip(
+                                            ClipData.newPlainText(
+                                                "卡号",
+                                                draft.cardNumber.trim()
+                                            )
+                                        )
+                                        Toast.makeText(
+                                            context,
+                                            "卡号已复制",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                )
+                            }
+                            if (draft.cardNumber.isNotBlank() && onDelete != null) {
+                                ListDivider(startPadding = 16)
+                            }
+                            if (onDelete != null) {
+                                ManagementRow(
+                                    icon = Icons.Rounded.Delete,
+                                    title = "删除卡片",
+                                    testTag = "form_delete",
+                                    destructive = true,
+                                    onClick = { confirmDelete = true }
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Spacer(Modifier.height(WalletSpacing.xxl))
                 Text(
                     text = "所有字段都可以稍后修改。保存后卡片会立即加入手风琴卡堆。",
@@ -315,21 +371,34 @@ fun CardFormScreen(
 
     previewSlot?.let { slot ->
         val front = slot == ImageSlot.FRONT
-        val fileName = if (front) draft.frontImage else draft.backImage
-        val file = imageFile(fileName)
-        if (file != null) {
-            val pageLabel = if (front) "正面" else "背面"
-            CardImageViewer(
-                title = if (draft.name.isBlank()) {
-                    "${pageLabel}预览"
-                } else {
-                    "${draft.name} · $pageLabel"
-                },
-                file = file,
-                crop = if (front) draft.frontCrop else draft.backCrop,
-                onDismiss = { previewSlot = null }
-            )
-        }
+        val pageLabel = if (front) "正面" else "背面"
+        CardImageViewer(
+            title = if (draft.name.isBlank()) {
+                "${pageLabel}预览"
+            } else {
+                "${draft.name} · $pageLabel"
+            },
+            frontFile = imageFile(draft.frontImage),
+            frontCrop = draft.frontCrop,
+            backFile = imageFile(draft.backImage),
+            backCrop = draft.backCrop,
+            initialSide = slot,
+            onDismiss = { previewSlot = null }
+        )
+    }
+
+    if (confirmDelete && onDelete != null) {
+        WalletDialog(
+            title = "删除这张卡片？",
+            message = "删除后将同时移除本机保存的卡面照片，且无法恢复。",
+            confirmText = "删除",
+            destructive = true,
+            onConfirm = {
+                confirmDelete = false
+                onDelete()
+            },
+            onDismiss = { confirmDelete = false }
+        )
     }
 }
 
@@ -567,6 +636,41 @@ private fun ThemeSwatch(
                 style = MaterialTheme.typography.labelSmall
             )
         }
+    }
+}
+
+@Composable
+private fun ManagementRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    testTag: String,
+    destructive: Boolean = false,
+    onClick: () -> Unit
+) {
+    val colors = LocalWalletColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .testTag(testTag)
+            .clickable(role = Role.Button, onClickLabel = title, onClick = onClick)
+            .semantics { contentDescription = title }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (destructive) colors.danger else colors.accent,
+            modifier = Modifier.size(20.dp)
+        )
+        Text(
+            text = title,
+            color = if (destructive) colors.danger else colors.textPrimary,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 

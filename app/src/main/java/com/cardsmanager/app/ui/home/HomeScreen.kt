@@ -1,9 +1,5 @@
 package com.cardsmanager.app.ui.home
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,10 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -41,7 +33,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -52,7 +43,6 @@ import com.cardsmanager.app.model.CardTheme
 import com.cardsmanager.app.ui.components.AccordionCardPack
 import com.cardsmanager.app.ui.components.PrimaryActionButton
 import com.cardsmanager.app.ui.components.WalletBackdrop
-import com.cardsmanager.app.ui.components.WalletDialog
 import com.cardsmanager.app.ui.components.WalletIconButton
 import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletSpacing
@@ -69,13 +59,8 @@ fun HomeScreen(
     onExpandedChange: (String?) -> Unit,
     onAdd: () -> Unit,
     onSettings: () -> Unit,
-    onEdit: (CardRecord) -> Unit,
-    onDelete: (CardRecord) -> Unit
+    onEdit: (CardRecord) -> Unit
 ) {
-    val context = LocalContext.current
-    var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
-    var deleteConfirmed by rememberSaveable(pendingDeleteId) { mutableStateOf(false) }
-    val pendingDelete = cards.firstOrNull { it.id == pendingDeleteId }
     val homeScrollState = rememberScrollState()
 
     WalletBackdrop(
@@ -125,41 +110,12 @@ fun HomeScreen(
                         imageFile = imageFile,
                         expandedCardId = expandedCardId,
                         onExpandedChange = onExpandedChange,
-                        onEdit = onEdit,
-                        onDelete = { pendingDeleteId = it.id; deleteConfirmed = false },
-                        onCopy = { card ->
-                            val number = card.cardNumber?.takeIf { it.isNotBlank() }
-                            if (number == null) {
-                                Toast.makeText(context, "没有可复制的卡号", Toast.LENGTH_SHORT).show()
-                            } else {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText("卡号", number))
-                                Toast.makeText(context, "卡号已复制", Toast.LENGTH_SHORT).show()
-                            }
-                        }
+                        onEdit = onEdit
                     )
                 }
             }
         }
 
-    }
-
-    if (pendingDelete != null) {
-        WalletDialog(
-            title = "删除这张卡片？",
-            message = "删除后将同时移除本机保存的卡面照片，且无法恢复。",
-            confirmText = "删除",
-            onConfirm = {
-                if (!deleteConfirmed) {
-                    deleteConfirmed = true
-                    pendingDeleteId = null
-                    onDelete(pendingDelete)
-                }
-            },
-            onDismiss = { pendingDeleteId = null },
-            destructive = true,
-            confirmEnabled = !deleteConfirmed
-        )
     }
 }
 

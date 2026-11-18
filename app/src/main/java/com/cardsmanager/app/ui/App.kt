@@ -305,7 +305,6 @@ private fun WalletSession(
     var importing by remember { mutableStateOf(false) }
     var pendingSlot by remember { mutableStateOf(ImageSlot.FRONT) }
     var expandedCardId by rememberSaveable { mutableStateOf<String?>(null) }
-    var deletingCardId by remember { mutableStateOf<String?>(null) }
     var recognizing by remember { mutableStateOf(false) }
     var ocrDialog by remember { mutableStateOf<OcrDialogState?>(null) }
 
@@ -512,25 +511,7 @@ private fun WalletSession(
                 onExpandedChange = { expandedCardId = it },
                 onAdd = { startAdd() },
                 onSettings = { navigator.push(AppScreen.Settings) },
-                onEdit = { card -> startEdit(card.id) },
-                onDelete = { card ->
-                    if (deletingCardId == null) {
-                        deletingCardId = card.id
-                        scope.launch {
-                            try {
-                                if (store.delete(card)) {
-                                    if (expandedCardId == card.id) {
-                                        expandedCardId = store.cards.firstOrNull()?.id
-                                    }
-                                } else {
-                                    toast(store.error ?: "删除失败")
-                                }
-                            } finally {
-                                deletingCardId = null
-                            }
-                        }
-                    }
-                }
+                onEdit = { card -> startEdit(card.id) }
             )
 
             AppScreen.Settings -> SettingsScreen(
@@ -561,6 +542,27 @@ private fun WalletSession(
                         onOpenCamera = { slot -> openCamera(slot) },
                         onCropImage = { slot -> openCropImage(slot) },
                         onRecognizeImage = { slot -> recognizeImage(slot) },
+                        onDelete = screen.editId?.let { editId ->
+                            {
+                                val card = store.find(editId)
+                                if (card == null) {
+                                    draft = null
+                                    navigator.reset(AppScreen.Home)
+                                } else {
+                                    scope.launch {
+                                        if (store.delete(card)) {
+                                            if (expandedCardId == card.id) {
+                                                expandedCardId = store.cards.firstOrNull()?.id
+                                            }
+                                            draft = null
+                                            navigator.reset(AppScreen.Home)
+                                        } else {
+                                            toast(store.error ?: "删除失败")
+                                        }
+                                    }
+                                }
+                            }
+                        },
                         onBack = {
                             draft = null
                             handleBack()

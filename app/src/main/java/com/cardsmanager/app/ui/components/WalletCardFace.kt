@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cardsmanager.app.model.CardRecord
+import com.cardsmanager.app.model.ImageSlot
 import com.cardsmanager.app.ui.theme.WalletDimens
 import com.cardsmanager.app.ui.theme.WalletMotion
 import com.cardsmanager.app.ui.theme.palette
@@ -60,19 +63,26 @@ import com.cardsmanager.app.ui.util.barcodeFormatFor
 import com.cardsmanager.app.ui.util.rememberCardBarcode
 import com.cardsmanager.app.ui.util.rememberCardImage
 import java.io.File
+import kotlin.math.abs
 
 @Composable
 fun WalletCardFace(
     card: CardRecord,
     imageFile: (String?) -> File?,
     flipped: Boolean,
+    expanded: Boolean,
     onFlip: () -> Unit,
+    onSelect: () -> Unit,
+    onEdit: () -> Unit,
     cardHeight: Dp = WalletDimens.cardHeight,
     modifier: Modifier = Modifier
 ) {
     val interaction = remember { MutableInteractionSource() }
     val reduceMotion = rememberReduceMotion()
     val pressed by interaction.collectIsPressedAsState()
+    var showViewer by remember(card.id) { mutableStateOf(false) }
+    var viewerSide by remember(card.id) { mutableStateOf(ImageSlot.FRONT) }
+    val hasMedia = card.frontImage != null || card.backImage != null
     val angle by animateFloatAsState(
         targetValue = if (flipped) 180f else 0f,
         animationSpec = spring(dampingRatio = 0.88f, stiffness = 190f),
@@ -108,16 +118,44 @@ fun WalletCardFace(
                 color = palette.border,
                 shape = shape
             )
+            .pointerInput(card.id, expanded) {
+                var total = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { total = 0f },
+                    onHorizontalDrag = { change, amount ->
+                        change.consume()
+                        total += amount
+                    },
+                    onDragEnd = {
+                        if (abs(total) >= 64.dp.toPx()) {
+                            if (!expanded) onSelect() else onFlip()
+                        }
+                        total = 0f
+                    },
+                    onDragCancel = { total = 0f }
+                )
+            }
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Button,
-                onClickLabel = "翻转卡片",
-                onClick = onFlip
+                onClickLabel = when {
+                    !expanded -> "展开卡片"
+                    hasMedia -> "查看大图"
+                    else -> "卡片"
+                },
+                onClick = {
+                    if (!expanded) {
+                        onSelect()
+                    } else if (hasMedia) {
+                        viewerSide = if (backVisible) ImageSlot.BACK else ImageSlot.FRONT
+                        showViewer = true
+                    }
+                }
             )
             .testTag("wallet_card_${card.id}")
             .semantics(mergeDescendants = true) {
-                contentDescription = "卡片 ${card.name}，轻点翻面"
+                contentDescription = "卡片 ${card.name}，左右滑动切换正反面，轻点查看大图"
                 stateDescription = if (backVisible) "背面" else "正面"
             }
     ) {
@@ -128,6 +166,55 @@ fun WalletCardFace(
             }
         ) {
             if (backVisible) CardBarcodeBack(card, imageFile) else CardFront(card, imageFile)
+        }
+        if (!backVisible) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 10.dp, end = 10.dp)
+                    .size(48.dp)
+                    .testTag("card_edit")
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = "编辑卡片",
+                        onClick = onEdit
+                    )
+                    .semantics { contentDescription = "编辑卡片" },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .background(
+                            if (palette.isLight) {
+                                Color.White.copy(alpha = 0.84f)
+                            } else {
+                                Color.Black.copy(alpha = 0.46f)
+                            },
+                            CircleShape
+                        )
+                        .border(WalletDimens.hairline, palette.border, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Edit,
+                        contentDescription = null,
+                        tint = palette.onCard,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+        if (showViewer) {
+            CardImageViewer(
+                title = card.name,
+                frontFile = imageFile(card.frontImage),
+                frontCrop = card.frontCrop,
+                backFile = imageFile(card.backImage),
+                backCrop = card.backCrop,
+                initialSide = viewerSide,
+                onDismiss = { showViewer = false }
+            )
         }
     }
 }
@@ -170,10 +257,6 @@ private fun CardFront(card: CardRecord, imageFile: (String?) -> File?) {
                         .padding(horizontal = 9.dp, vertical = 3.dp)
                 )
             }
-            CardAvatar(
-                card = card,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 16.dp)
-            )
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -203,60 +286,15 @@ private fun CardFront(card: CardRecord, imageFile: (String?) -> File?) {
                 }
                 if (card.maskedNumber == null && card.validUntil.isNullOrBlank()) {
                     Text(
-                        text = if (card.backImage != null) {
-                            "轻点翻面查看背面"
-                        } else {
-                            "轻点翻面查看条码"
-                        },
+                        text = "左右滑动切换正反面",
                         color = palette.onCardSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
         } else {
-            var showViewer by remember(card.id) { mutableStateOf(false) }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 10.dp, end = 10.dp)
-                    .size(48.dp)
-                    .testTag("card_view_image")
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = "查看大图",
-                        onClick = { showViewer = true }
-                    )
-                    .semantics { contentDescription = "查看大图" },
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    Modifier
-                        .size(36.dp)
-                        .background(
-                            if (palette.isLight) {
-                                Color.White.copy(alpha = 0.84f)
-                            } else {
-                                Color.Black.copy(alpha = 0.46f)
-                            },
-                            CircleShape
-                        )
-                        .border(WalletDimens.hairline, palette.border, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Rounded.ZoomIn,
-                        contentDescription = null,
-                        tint = palette.onCard,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
             Text(
-                text = if (card.cardNumber.isNullOrBlank() && card.backImage != null) {
-                    "轻点翻面查看背面"
-                } else {
-                    "轻点翻面查看条码"
-                },
+                text = "左右滑动切换 · 轻点查看大图",
                 color = palette.onCard,
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier
@@ -273,36 +311,6 @@ private fun CardFront(card: CardRecord, imageFile: (String?) -> File?) {
                     .border(WalletDimens.hairline, palette.border, CircleShape)
                     .padding(horizontal = 10.dp, vertical = 5.dp)
             )
-            if (showViewer) {
-                CardImageViewer(
-                    title = card.name,
-                    file = imageFile(card.frontImage),
-                    crop = card.frontCrop,
-                    onDismiss = { showViewer = false }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CardAvatar(card: CardRecord, modifier: Modifier = Modifier) {
-    val palette = card.theme.palette()
-    Box(
-        modifier = modifier
-            .size(42.dp)
-            .clip(CircleShape)
-            .background(palette.avatarFill)
-            .border(WalletDimens.hairline, palette.border, CircleShape),
-        contentAlignment = Alignment.Center
-    ) {
-        val firstCharacter = card.name.takeIf { it.isNotBlank() }?.let {
-            String(Character.toChars(it.codePointAt(0)))
-        }
-        if (firstCharacter == null) {
-            Icon(card.category.icon, contentDescription = null, tint = palette.onCard, modifier = Modifier.size(20.dp))
-        } else {
-            Text(firstCharacter, style = MaterialTheme.typography.titleMedium, color = palette.onCard)
         }
     }
 }
@@ -329,7 +337,7 @@ private fun CardBackImage(card: CardRecord, imageFile: (String?) -> File?) {
             )
         }
         Text(
-            text = "轻点返回卡面",
+            text = "左右滑动返回正面",
             color = palette.onCard,
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier
@@ -429,7 +437,7 @@ private fun CardBarcodeBack(card: CardRecord, imageFile: (String?) -> File?) {
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.size(12.dp))
-                Text("轻点返回卡面", color = palette.onCardSecondary, style = MaterialTheme.typography.labelSmall)
+                Text("左右滑动返回正面", color = palette.onCardSecondary, style = MaterialTheme.typography.labelSmall)
             }
         }
     }
