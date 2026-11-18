@@ -81,7 +81,7 @@ internal fun BoxScope.CardBackground(card: CardRecord, imageFile: (String?) -> F
                 bitmap = image,
                 contentDescription = null,
                 modifier = Modifier.matchParentSize(),
-                contentScale = ContentScale.Crop
+                contentScale = ContentScale.Fit
             )
             val scrim = if (palette.isLight) {
                 Brush.verticalGradient(

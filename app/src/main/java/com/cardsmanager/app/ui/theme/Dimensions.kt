@@ -33,7 +33,8 @@ object WalletDimens {
     val itemSpacing = WalletSpacing.sm
     val touchTarget = 48.dp
 
-    val cardHeight = 228.dp
+    const val cardAspectRatio = 1.586f
+    val cardHeight = 202.dp
     val cardPeek = 70.dp
     val cardStep = cardHeight - cardPeek
     val cardRadius = WalletRadius.card

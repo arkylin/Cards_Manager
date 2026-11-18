@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,24 +74,27 @@ fun AccordionCardPack(
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         flipped = !flipped
     }
-    Column(modifier.testTag("card_stack"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        cards.forEachIndexed { index, card ->
-            key(card.id) {
-                val expanded = card.id == selectedId
-                val viewportHeight by animateDpAsState(
-                    if (expanded) WalletDimens.cardHeight else WalletDimens.cardPeek,
-                    animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.86f, stiffness = 360f),
-                    label = "card-viewport"
-                )
-                Column {
-                    Box(Modifier.fillMaxWidth().height(viewportHeight).clipToBounds()) {
-                        WalletCardFace(
-                            card, imageFile, expanded && flipped,
-                            onFlip = { if (expanded) flip() else select(card.id) },
-                            modifier = Modifier.fillMaxWidth()
-                                .wrapContentHeight(Alignment.Top, unbounded = true)
-                                .requiredHeight(WalletDimens.cardHeight)
-                        )
+    BoxWithConstraints(modifier) {
+        val expandedCardHeight = maxWidth / WalletDimens.cardAspectRatio
+        Column(Modifier.testTag("card_stack"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            cards.forEachIndexed { index, card ->
+                key(card.id) {
+                    val expanded = card.id == selectedId
+                    val viewportHeight by animateDpAsState(
+                        if (expanded) expandedCardHeight else WalletDimens.cardPeek,
+                        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.86f, stiffness = 360f),
+                        label = "card-viewport"
+                    )
+                    Column {
+                        Box(Modifier.fillMaxWidth().height(viewportHeight).clipToBounds()) {
+                            WalletCardFace(
+                                card, imageFile, expanded && flipped,
+                                onFlip = { if (expanded) flip() else select(card.id) },
+                                cardHeight = expandedCardHeight,
+                                modifier = Modifier.fillMaxWidth()
+                                    .wrapContentHeight(Alignment.Top, unbounded = true)
+                                    .requiredHeight(expandedCardHeight)
+                            )
                         if (expanded) {
                             val nextId = cards[(index + 1) % cards.size].id
                             Box(
@@ -146,5 +150,6 @@ fun AccordionCardPack(
                 }
             }
         }
+    }
     }
 }

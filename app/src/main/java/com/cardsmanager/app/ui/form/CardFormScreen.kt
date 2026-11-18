@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -331,7 +332,7 @@ private fun ImageSlotRow(
         Box(
             modifier = Modifier
                 .width(62.dp)
-                .height(44.dp)
+                .aspectRatio(WalletDimens.cardAspectRatio)
                 .clip(WalletShapes.small)
                 .background(colors.surfacePressed)
                 .border(1.dp, colors.divider, WalletShapes.small),
@@ -342,7 +343,7 @@ private fun ImageSlotRow(
                     bitmap = bitmap,
                     contentDescription = "${label}卡面预览",
                     modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
+                    contentScale = ContentScale.Fit
                 )
             } else {
                 Icon(
@@ -525,7 +526,7 @@ private fun FormCardPreview(draft: CardDraft, imageFile: (String?) -> File?) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(208.dp)
+            .aspectRatio(WalletDimens.cardAspectRatio)
             .clip(shape)
             .background(Brush.linearGradient(palette.gradient))
             .border(
@@ -535,7 +536,7 @@ private fun FormCardPreview(draft: CardDraft, imageFile: (String?) -> File?) {
             )
     ) {
         if (image != null) {
-            Image(image, "卡片正面预览", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Image(image, "卡片正面预览", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         }
         Box(
             Modifier

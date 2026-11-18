@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cardsmanager.app.model.CardRecord
@@ -65,6 +66,7 @@ fun WalletCardFace(
     imageFile: (String?) -> File?,
     flipped: Boolean,
     onFlip: () -> Unit,
+    cardHeight: Dp = WalletDimens.cardHeight,
     modifier: Modifier = Modifier
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -86,7 +88,7 @@ fun WalletCardFace(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(WalletDimens.cardHeight)
+            .height(cardHeight)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -306,13 +308,14 @@ private fun CardBarcodeBack(card: CardRecord) {
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         val density = LocalDensity.current
+        val qrSize = (maxHeight - 70.dp).coerceIn(92.dp, 142.dp)
         val barcodeWidth = when (format) {
             CardBarcodeFormat.CODE_128 -> maxWidth
-            CardBarcodeFormat.QR_CODE -> 142.dp
+            CardBarcodeFormat.QR_CODE -> qrSize
         }
         val barcodeHeight = when (format) {
             CardBarcodeFormat.CODE_128 -> 88.dp
-            CardBarcodeFormat.QR_CODE -> 142.dp
+            CardBarcodeFormat.QR_CODE -> qrSize
         }
         val barcode = rememberCardBarcode(
             card.cardNumber,
