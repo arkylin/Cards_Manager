@@ -7,10 +7,24 @@ data class CardPalette(
     val gradient: List<Color>,
     val glow: Color,
     val onCard: Color,
-    val onCardSecondary: Color
-)
+    val onCardSecondary: Color,
+    val isLight: Boolean = false
+) {
+    val border: Color get() = if (isLight) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.16f)
+    val badgeFill: Color get() = Color.Black.copy(alpha = if (isLight) 0.06f else 0.24f)
+    val avatarFill: Color get() = if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
+    val imageOverlay: Color get() = if (isLight) Color.White.copy(alpha = 0.82f) else Color.Black.copy(alpha = 0.48f)
+}
 
 fun CardTheme.palette(): CardPalette = when (this) {
+    CardTheme.PORCELAIN -> CardPalette(
+        gradient = listOf(Color.White, Color(0xFFF1F1F4)),
+        glow = Color.Transparent,
+        onCard = Color(0xFF17181C),
+        onCardSecondary = Color(0xFF62636B),
+        isLight = true
+    )
+
     CardTheme.MIDNIGHT -> CardPalette(
         gradient = listOf(Color(0xFF353A43), Color(0xFF20242B), Color(0xFF121418)),
         glow = Color(0x337F8FAF),

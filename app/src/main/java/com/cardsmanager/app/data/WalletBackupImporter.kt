@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.graphics.BitmapFactory
 import android.net.Uri
 import com.cardsmanager.app.model.CardRecord
+import com.cardsmanager.app.model.CropQuad
 import com.cardsmanager.app.security.CryptoManager
 import com.cardsmanager.app.security.ExportCrypto
 import kotlinx.coroutines.Dispatchers
@@ -112,17 +113,25 @@ internal object WalletRestorePlanner {
 
         incoming.forEach { restored ->
             val old = existingById[restored.record.id]
+            val front = resolveImage(
+                old?.frontImage,
+                old?.frontCrop,
+                restored.record.frontImage,
+                restored.record.frontCrop,
+                restored.frontImageDeclared
+            )
+            val back = resolveImage(
+                old?.backImage,
+                old?.backCrop,
+                restored.record.backImage,
+                restored.record.backCrop,
+                restored.backImageDeclared
+            )
             val resolved = restored.record.copy(
-                frontImage = resolveImage(
-                    old?.frontImage,
-                    restored.record.frontImage,
-                    restored.frontImageDeclared
-                ),
-                backImage = resolveImage(
-                    old?.backImage,
-                    restored.record.backImage,
-                    restored.backImageDeclared
-                )
+                frontImage = front.name,
+                backImage = back.name,
+                frontCrop = front.crop,
+                backCrop = back.crop
             )
             if (old == null) added++ else updated++
             merged[resolved.id] = resolved
@@ -137,13 +146,17 @@ internal object WalletRestorePlanner {
 
     private fun resolveImage(
         oldImage: String?,
+        oldCrop: CropQuad?,
         incomingImage: String?,
+        incomingCrop: CropQuad?,
         imageDeclared: Boolean
-    ): String? = when {
-        incomingImage != null -> incomingImage
-        imageDeclared -> oldImage
-        else -> null
+    ): ResolvedImage = when {
+        incomingImage != null -> ResolvedImage(incomingImage, incomingCrop)
+        imageDeclared -> ResolvedImage(oldImage, oldCrop.takeIf { oldImage != null })
+        else -> ResolvedImage(null, null)
     }
+
+    private data class ResolvedImage(val name: String?, val crop: CropQuad?)
 }
 
 class WalletBackupImporter(
@@ -351,7 +364,12 @@ class WalletBackupImporter(
             if (frontDeclared && front == null) missingImages++
             if (backDeclared && back == null) missingImages++
             restored += RestoredCard(
-                record = card.copy(frontImage = front, backImage = back),
+                record = card.copy(
+                    frontImage = front,
+                    backImage = back,
+                    frontCrop = card.frontCrop.takeIf { front != null },
+                    backCrop = card.backCrop.takeIf { back != null }
+                ),
                 frontImageDeclared = frontDeclared,
                 backImageDeclared = backDeclared
             )

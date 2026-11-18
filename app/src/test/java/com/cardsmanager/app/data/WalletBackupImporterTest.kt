@@ -1,6 +1,8 @@
 package com.cardsmanager.app.data
 
 import com.cardsmanager.app.model.CardRecord
+import com.cardsmanager.app.model.CropPoint
+import com.cardsmanager.app.model.CropQuad
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -71,6 +73,77 @@ class WalletRestorePlannerTest {
         assertEquals(0, plan.updated)
         assertEquals(listOf("backup"), plan.cards.map { it.id })
     }
+
+    @Test
+    fun restoredImageCarriesItsCrop() {
+        val incomingCrop = crop(0.05f)
+        val incoming = card(id = "a", name = "Restored", front = "new-a.jpg")
+            .copy(frontCrop = incomingCrop)
+
+        val plan = WalletRestorePlanner.plan(
+            existing = listOf(card(id = "a", name = "Local", front = "old-a.jpg")),
+            incoming = listOf(restored(incoming)),
+            mode = BackupImportMode.MERGE
+        )
+
+        assertEquals(incomingCrop, plan.cards.single().frontCrop)
+    }
+
+    @Test
+    fun missingDeclaredImageKeepsLocalImageAndCrop() {
+        val localCrop = crop(0.06f)
+        val existing = card(id = "a", name = "Local", front = "local.jpg")
+            .copy(frontCrop = localCrop)
+        val incoming = CardRecord(id = "a", name = "Restored", frontImage = null)
+
+        val plan = WalletRestorePlanner.plan(
+            existing = listOf(existing),
+            incoming = listOf(RestoredCard(incoming, frontImageDeclared = true, backImageDeclared = false)),
+            mode = BackupImportMode.MERGE
+        )
+
+        assertEquals("local.jpg", plan.cards.single().frontImage)
+        assertEquals(localCrop, plan.cards.single().frontCrop)
+    }
+
+    @Test
+    fun replacingImageDropsStaleCrop() {
+        val existing = card(id = "a", name = "Local", front = "local.jpg")
+            .copy(frontCrop = crop(0.06f))
+        val incoming = card(id = "a", name = "Restored", front = "new-a.jpg")
+
+        val plan = WalletRestorePlanner.plan(
+            existing = listOf(existing),
+            incoming = listOf(restored(incoming)),
+            mode = BackupImportMode.MERGE
+        )
+
+        assertEquals("new-a.jpg", plan.cards.single().frontImage)
+        assertNull(plan.cards.single().frontCrop)
+    }
+
+    @Test
+    fun explicitImageRemovalDropsCrop() {
+        val existing = card(id = "a", name = "Local", front = "local.jpg")
+            .copy(frontCrop = crop(0.06f))
+        val incoming = CardRecord(id = "a", name = "Restored", frontImage = null)
+
+        val plan = WalletRestorePlanner.plan(
+            existing = listOf(existing),
+            incoming = listOf(RestoredCard(incoming, frontImageDeclared = false, backImageDeclared = false)),
+            mode = BackupImportMode.MERGE
+        )
+
+        assertNull(plan.cards.single().frontImage)
+        assertNull(plan.cards.single().frontCrop)
+    }
+
+    private fun crop(inset: Float) = CropQuad(
+        topLeft = CropPoint(inset, inset),
+        topRight = CropPoint(1f - inset, inset),
+        bottomRight = CropPoint(1f - inset, 1f - inset),
+        bottomLeft = CropPoint(inset, 1f - inset)
+    )
 
     private fun card(
         id: String,

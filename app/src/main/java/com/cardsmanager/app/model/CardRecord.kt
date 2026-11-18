@@ -8,9 +8,11 @@ data class CardRecord(
     val holder: String? = null,
     val validUntil: String? = null,
     val notes: String? = null,
-    val theme: CardTheme = CardTheme.MIDNIGHT,
+    val theme: CardTheme = CardTheme.PORCELAIN,
     val frontImage: String? = null,
     val backImage: String? = null,
+    val frontCrop: CropQuad? = null,
+    val backCrop: CropQuad? = null,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L
 ) {

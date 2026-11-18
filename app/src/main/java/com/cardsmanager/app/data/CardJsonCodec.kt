@@ -3,6 +3,7 @@ package com.cardsmanager.app.data
 import com.cardsmanager.app.model.CardCategory
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.model.CardTheme
+import com.cardsmanager.app.model.CropQuad
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -30,6 +31,8 @@ object CardJsonCodec {
                 put("theme", card.theme.name)
                 putNullable("frontImage", card.frontImage)
                 putNullable("backImage", card.backImage)
+                putCrop("frontCrop", card.frontCrop, card.frontImage != null)
+                putCrop("backCrop", card.backCrop, card.backImage != null)
                 put("createdAt", card.createdAt)
                 put("updatedAt", card.updatedAt)
             })
@@ -71,6 +74,8 @@ object CardJsonCodec {
                         theme = CardTheme.fromName(item.optString("theme")),
                         frontImage = item.optNullableString("frontImage"),
                         backImage = item.optNullableString("backImage"),
+                        frontCrop = item.optCrop("frontCrop", item.optNullableString("frontImage") != null),
+                        backCrop = item.optCrop("backCrop", item.optNullableString("backImage") != null),
                         createdAt = item.optLong("createdAt", 0L),
                         updatedAt = item.optLong("updatedAt", 0L)
                     )
@@ -89,5 +94,25 @@ object CardJsonCodec {
     private fun JSONObject.optNullableString(key: String): String? {
         if (!has(key) || isNull(key)) return null
         return optString(key).ifBlank { null }
+    }
+
+    private fun JSONObject.putCrop(key: String, crop: CropQuad?, hasImage: Boolean) {
+        if (crop == null || !hasImage) {
+            put(key, JSONObject.NULL)
+            return
+        }
+        val values = crop.toFloatArray()
+        put(key, JSONArray().apply { values.forEach { put(it.toDouble()) } })
+    }
+
+    private fun JSONObject.optCrop(key: String, hasImage: Boolean): CropQuad? {
+        if (!hasImage || !has(key) || isNull(key)) return null
+        val array = optJSONArray(key) ?: return null
+        if (array.length() != 8) return null
+        val values = FloatArray(8) { index ->
+            val value = array.optDouble(index, Double.NaN)
+            if (value.isFinite()) value.toFloat() else Float.NaN
+        }
+        return CropQuad.fromArray(values)
     }
 }

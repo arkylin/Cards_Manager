@@ -13,9 +13,11 @@ data class CardDraft(
     val holder: String = "",
     val validUntil: String = "",
     val notes: String = "",
-    val theme: CardTheme = CardTheme.MIDNIGHT,
+    val theme: CardTheme = CardTheme.PORCELAIN,
     val frontImage: String? = null,
     val backImage: String? = null,
+    val frontCrop: CropQuad? = null,
+    val backCrop: CropQuad? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val nameError: String? = null
 ) {
@@ -33,6 +35,8 @@ data class CardDraft(
         theme = theme,
         frontImage = frontImage,
         backImage = backImage,
+        frontCrop = frontImage?.let { frontCrop },
+        backCrop = backImage?.let { backCrop },
         createdAt = createdAt,
         updatedAt = System.currentTimeMillis()
     )
@@ -50,6 +54,8 @@ data class CardDraft(
             theme = record.theme,
             frontImage = record.frontImage,
             backImage = record.backImage,
+            frontCrop = record.frontCrop,
+            backCrop = record.backCrop,
             createdAt = record.createdAt
         )
     }

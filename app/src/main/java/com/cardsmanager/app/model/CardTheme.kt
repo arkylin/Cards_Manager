@@ -1,6 +1,7 @@
 package com.cardsmanager.app.model
 
 enum class CardTheme(val label: String) {
+    PORCELAIN("瓷白"),
     MIDNIGHT("午夜"),
     VIOLET("星河"),
     OCEAN("深海"),
