@@ -3,6 +3,7 @@
 package com.cardsmanager.app.ui.lock
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -19,7 +20,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,7 +44,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.cardsmanager.app.security.LockType
-import com.cardsmanager.app.ui.components.GlassSurface
+import com.cardsmanager.app.security.AppLockGate
 import com.cardsmanager.app.ui.components.PrimaryActionButton
 import com.cardsmanager.app.ui.components.WalletBackdrop
 import com.cardsmanager.app.ui.components.WalletTextField
@@ -61,7 +61,8 @@ fun LockScreen(
     error: String?,
     onSecret: (CharArray) -> Unit,
     onBiometric: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    autoPromptSessionId: Int = -1
 ) {
     val colors = LocalWalletColors.current
     var pin by remember { mutableStateOf("") }
@@ -83,28 +84,34 @@ fun LockScreen(
         }
     }
 
+    LaunchedEffect(autoPromptSessionId, biometricEnabled) {
+        if (biometricEnabled && autoPromptSessionId != -1 &&
+            AppLockGate.biometricAutoPrompt.shouldPrompt(autoPromptSessionId)) {
+            AppLockGate.biometricAutoPrompt.markPrompted(autoPromptSessionId)
+            onBiometric()
+        }
+    }
+
     WalletBackdrop {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             Column(
                 modifier = modifier
                     .fillMaxWidth()
-                    .heightIn(min = maxHeight)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 28.dp)
-                    .padding(top = 32.dp, bottom = 28.dp)
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = WalletSpacing.xl)
+                    .padding(vertical = WalletSpacing.xxl)
                     .testTag("lock_screen"),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-            GlassSurface(
-                modifier = Modifier.size(78.dp),
-                shape = WalletShapes.circle,
-                fill = colors.accentSoft,
-                elevation = 10.dp
+            Box(
+                modifier = Modifier.size(72.dp).background(colors.surface, WalletShapes.circle),
+                contentAlignment = Alignment.Center
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Rounded.AccountBalanceWallet,
+                        imageVector = Icons.Rounded.Lock,
                         contentDescription = null,
                         tint = colors.accent,
                         modifier = Modifier.size(32.dp)
@@ -113,7 +120,7 @@ fun LockScreen(
             }
             Spacer(Modifier.height(WalletSpacing.lg))
             Text(
-                text = "卡包",
+                text = "解锁卡包",
                 color = colors.textPrimary,
                 style = MaterialTheme.typography.displayMedium
             )
@@ -131,10 +138,15 @@ fun LockScreen(
             )
             Spacer(Modifier.height(WalletSpacing.xl))
 
+            if (biometricEnabled) {
+                BiometricAction(enabled = !submitting, onClick = onBiometric)
+                Spacer(Modifier.height(WalletSpacing.xl))
+            }
+
             when (lockType) {
                 LockType.PIN -> {
                     PinDots(count = pinLength.coerceAtLeast(1), filled = pin.length, error = error != null)
-                    Spacer(Modifier.height(26.dp))
+                    Spacer(Modifier.height(WalletSpacing.xl))
                     NumericPad(
                         onDigit = { digit ->
                             if (!submitting && pin.length < pinLength) pin += digit
@@ -209,10 +221,6 @@ fun LockScreen(
                 }
             }
 
-            if (biometricEnabled) {
-                Spacer(Modifier.height(WalletSpacing.xl))
-                BiometricAction(enabled = !submitting, onClick = onBiometric)
-            }
             }
         }
     }
@@ -220,34 +228,11 @@ fun LockScreen(
 
 @Composable
 private fun BiometricAction(enabled: Boolean, onClick: () -> Unit) {
-    val colors = LocalWalletColors.current
-    GlassSurface(
-        modifier = Modifier.height(48.dp),
-        shape = WalletShapes.circle,
-        fill = colors.glassFillStrong,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
-        interactive = true,
+    PrimaryActionButton(
+        text = "使用指纹解锁",
+        icon = Icons.Rounded.Fingerprint,
+        modifier = Modifier.testTag("lock_biometric"),
         onClick = onClick,
-        onClickLabel = "使用指纹解锁",
-        enabled = enabled,
-        elevation = 6.dp
-    ) {
-        Row(
-            modifier = Modifier.height(48.dp).padding(horizontal = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                Icons.Rounded.Fingerprint,
-                contentDescription = null,
-                tint = if (enabled) colors.textPrimary else colors.textTertiary,
-                modifier = Modifier.size(21.dp)
-            )
-            Text(
-                "指纹解锁",
-                color = if (enabled) colors.textPrimary else colors.textTertiary,
-                style = MaterialTheme.typography.labelMedium
-            )
-        }
-    }
+        enabled = enabled
+    )
 }

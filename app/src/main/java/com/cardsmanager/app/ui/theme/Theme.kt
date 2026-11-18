@@ -12,18 +12,16 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.cardsmanager.app.settings.ThemeMode
 import com.cardsmanager.app.settings.ThemeStyle
 
 @Composable
 fun CardsManagerTheme(
-    mode: ThemeMode = ThemeMode.SYSTEM,
-    style: ThemeStyle = ThemeStyle.GLASS,
+    mode: ThemeMode = ThemeMode.LIGHT,
+    style: ThemeStyle = ThemeStyle.CLASSIC,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -97,11 +95,11 @@ fun CardsManagerTheme(
             colorScheme = scheme,
             typography = WalletTypography,
             shapes = Shapes(
-                extraSmall = RoundedCornerShape(10.dp),
-                small = RoundedCornerShape(14.dp),
-                medium = RoundedCornerShape(18.dp),
-                large = RoundedCornerShape(22.dp),
-                extraLarge = RoundedCornerShape(28.dp)
+                extraSmall = WalletShapes.small,
+                small = WalletShapes.field,
+                medium = WalletShapes.group,
+                large = WalletShapes.dialog,
+                extraLarge = WalletShapes.card
             ),
             content = content
         )

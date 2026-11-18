@@ -3,6 +3,7 @@ package com.cardsmanager.app.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -42,7 +43,9 @@ import androidx.compose.ui.unit.dp
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.ui.home.ExpandedCardPanel
 import com.cardsmanager.app.ui.theme.WalletDimens
-import androidx.compose.ui.graphics.Color
+import com.cardsmanager.app.ui.theme.LocalWalletColors
+import com.cardsmanager.app.ui.theme.rememberReduceMotion
+import com.cardsmanager.app.ui.theme.WalletSpacing
 import java.io.File
 
 @Composable
@@ -56,6 +59,8 @@ fun AccordionCardPack(
     onDelete: (CardRecord) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalWalletColors.current
+    val reduceMotion = rememberReduceMotion()
     val selectedId = cards.firstOrNull { it.id == expandedCardId }?.id ?: cards.firstOrNull()?.id
     var flipped by remember(selectedId) { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
@@ -74,7 +79,7 @@ fun AccordionCardPack(
                 val expanded = card.id == selectedId
                 val viewportHeight by animateDpAsState(
                     if (expanded) WalletDimens.cardHeight else WalletDimens.cardPeek,
-                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f),
+                    animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.86f, stiffness = 360f),
                     label = "card-viewport"
                 )
                 Column {
@@ -122,23 +127,16 @@ fun AccordionCardPack(
                                     .semantics { contentDescription = "下拉切换下一张卡片" },
                                 contentAlignment = Alignment.BottomCenter
                             ) {
-                                GlassSurface(
-                                    Modifier.padding(bottom = 6.dp).size(44.dp, 14.dp),
-                                    shape = CircleShape,
-                                    fill = Color.Black.copy(alpha = 0.28f),
-                                    elevation = 2.dp
-                                ) {
-                                    Box(Modifier.align(Alignment.Center).size(24.dp, 3.dp)
-                                        .background(Color.White.copy(alpha = 0.55f), CircleShape))
-                                }
+                                Box(Modifier.padding(bottom = WalletSpacing.xs).size(WalletSpacing.xxl, WalletSpacing.xxs)
+                                    .background(colors.textTertiary, CircleShape))
                             }
                         }
                     }
                     AnimatedVisibility(
                         visible = expanded,
-                        enter = expandVertically(spring(dampingRatio = 0.88f, stiffness = 340f)) +
+                        enter = if (reduceMotion) fadeIn() else expandVertically(spring(dampingRatio = 0.88f, stiffness = 340f)) +
                             fadeIn(spring(dampingRatio = 0.9f, stiffness = 420f)),
-                        exit = shrinkVertically(spring(dampingRatio = 0.92f, stiffness = 420f)) +
+                        exit = if (reduceMotion) fadeOut() else shrinkVertically(spring(dampingRatio = 0.92f, stiffness = 420f)) +
                             fadeOut(spring(dampingRatio = 0.92f, stiffness = 500f))
                     ) {
                         ExpandedCardPanel(card = card, onBarcode = { flip() },

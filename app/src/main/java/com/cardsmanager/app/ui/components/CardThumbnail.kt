@@ -20,8 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -31,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.cardsmanager.app.model.CardCategory
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.ui.theme.palette
+import com.cardsmanager.app.ui.theme.WalletDimens
 import com.cardsmanager.app.ui.util.rememberCardImage
 import java.io.File
 
@@ -50,8 +49,8 @@ fun CardThumbnail(card: CardRecord, modifier: Modifier = Modifier) {
         modifier = modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.12f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+            .background(palette.avatarFill)
+            .border(WalletDimens.hairline, palette.border, CircleShape)
             .clearAndSetSemantics {},
         contentAlignment = Alignment.Center
     ) {
@@ -67,7 +66,11 @@ fun CardThumbnail(card: CardRecord, modifier: Modifier = Modifier) {
 @Composable
 internal fun BoxScope.CardBackground(card: CardRecord, imageFile: (String?) -> File?) {
     val palette = card.theme.palette()
-    val image = rememberCardImage(imageFile(card.frontImage), maxEdge = 720)
+    val image = rememberCardImage(
+        imageFile(card.frontImage),
+        maxEdge = 720,
+        crop = card.frontCrop
+    )
     Box(
         Modifier
             .matchParentSize()
@@ -80,40 +83,24 @@ internal fun BoxScope.CardBackground(card: CardRecord, imageFile: (String?) -> F
                 modifier = Modifier.matchParentSize(),
                 contentScale = ContentScale.Crop
             )
-        }
-        Box(
-            Modifier.matchParentSize().drawWithCache {
-                val glow = Brush.radialGradient(
-                    colors = listOf(palette.glow.copy(alpha = 0.42f), Color.Transparent),
-                    center = Offset(size.width, 0f),
-                    radius = size.width * 0.90f
-                )
-                val legibility = Brush.verticalGradient(
+            val scrim = if (palette.isLight) {
+                Brush.verticalGradient(
                     colorStops = arrayOf(
                         0f to Color.Transparent,
-                        0.40f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.66f)
+                        0.68f to Color.Transparent,
+                        1f to Color.White.copy(alpha = 0.55f)
                     )
                 )
-                val topScrim = Brush.verticalGradient(
+            } else {
+                Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0f to Color.Black.copy(alpha = 0.38f),
-                        0.32f to Color.Black.copy(alpha = 0.18f),
-                        0.56f to Color.Transparent
+                        0f to Color.Transparent,
+                        0.68f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.55f)
                     )
                 )
-                val sheen = Brush.linearGradient(
-                    colors = listOf(Color.White.copy(alpha = if (image != null) 0.10f else 0.08f), Color.Transparent),
-                    start = Offset.Zero,
-                    end = Offset(size.width * 0.8f, size.height * 0.7f)
-                )
-                onDrawBehind {
-                    drawRect(glow)
-                    drawRect(sheen)
-                    drawRect(topScrim)
-                    drawRect(legibility)
-                }
             }
-        )
+            Box(Modifier.matchParentSize().background(scrim))
+        }
     }
 }

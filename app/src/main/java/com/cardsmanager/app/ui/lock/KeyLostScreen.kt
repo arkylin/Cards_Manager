@@ -1,6 +1,7 @@
 package com.cardsmanager.app.ui.lock
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import com.cardsmanager.app.ui.components.WalletDialog
 import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletShapes
 import com.cardsmanager.app.ui.theme.WalletSpacing
+import com.cardsmanager.app.ui.theme.WalletDimens
 
 @Composable
 fun KeyLostScreen(
@@ -50,15 +52,13 @@ fun KeyLostScreen(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .heightIn(min = maxHeight)
-                    .padding(horizontal = 28.dp, vertical = WalletSpacing.xxl),
+                    .padding(horizontal = WalletSpacing.xl, vertical = WalletSpacing.xxl),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                GlassSurface(
-                    modifier = Modifier.size(82.dp),
-                    shape = WalletShapes.circle,
-                    fill = colors.dangerSoft,
-                    elevation = 8.dp
+                Box(
+                    modifier = Modifier.size(80.dp).background(colors.dangerSoft, WalletShapes.circle),
+                    contentAlignment = Alignment.Center
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Icon(
@@ -85,13 +85,13 @@ fun KeyLostScreen(
                 )
                 Spacer(Modifier.height(WalletSpacing.xl))
                 GlassSurface(
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    modifier = Modifier.fillMaxWidth().height(WalletDimens.primaryActionHeight),
                     shape = WalletShapes.toolbar,
-                    fill = colors.dangerSoft,
+                    fill = colors.surface,
                     interactive = true,
                     onClick = { confirmReset = true },
                     onClickLabel = "重置本地数据",
-                    elevation = 7.dp
+                    elevation = 0.dp
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
@@ -103,13 +103,13 @@ fun KeyLostScreen(
                 }
                 Spacer(Modifier.height(WalletSpacing.sm))
                 GlassSurface(
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    modifier = Modifier.fillMaxWidth().height(WalletDimens.primaryActionHeight),
                     shape = WalletShapes.toolbar,
-                    fill = colors.glassFillStrong,
+                    fill = colors.surface,
                     interactive = true,
                     onClick = onExit,
                     onClickLabel = "退出应用",
-                    elevation = 6.dp
+                    elevation = 0.dp
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(

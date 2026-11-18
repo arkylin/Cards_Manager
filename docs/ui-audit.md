@@ -1,5 +1,7 @@
 # UI Audit — Baseline and Resolution
 
+> Superseded 2026-11-18: the Liquid Glass direction below was replaced by the classic iOS grouped design. See `DESIGN.md`, `artifacts/finalhome2.png`, and `artifacts/crop5.png` for the current implementation.
+
 基线设备：Pixel 9 Pro AVD，Android API 37.1，竖屏；截图 `artifacts/baseline-home.png`、`artifacts/baseline-form.png`。
 
 ## Findings

@@ -3,8 +3,10 @@ package com.cardsmanager.app.ui.home
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,17 +32,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.dp
 import com.cardsmanager.app.model.CardRecord
-import com.cardsmanager.app.ui.components.GlassSurface
 import com.cardsmanager.app.ui.components.GroupedSurface
 import com.cardsmanager.app.ui.components.ListDivider
 import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletSpacing
+import com.cardsmanager.app.ui.theme.WalletDimens
+import com.cardsmanager.app.ui.theme.rememberReduceMotion
 
 @Composable
 fun ExpandedCardPanel(
@@ -66,11 +70,7 @@ fun ExpandedCardPanel(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(WalletSpacing.sm)
     ) {
-        GlassSurface(
-            modifier = Modifier.fillMaxWidth().height(64.dp),
-            shape = com.cardsmanager.app.ui.theme.WalletShapes.group,
-            elevation = 7.dp
-        ) {
+        GroupedSurface(Modifier.fillMaxWidth().height(WalletDimens.actionBarHeight)) {
             Row(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -114,7 +114,7 @@ fun ExpandedCardPanel(
                                 }
                             } else {
                                 Row(
-                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                                    Modifier.fillMaxWidth().padding(WalletSpacing.md),
                                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                                     verticalAlignment = Alignment.Top
                                 ) {
@@ -155,21 +155,24 @@ private fun ActionButton(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalWalletColors.current
+    val reduceMotion = rememberReduceMotion()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    val focused by source.collectIsFocusedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.94f else 1f,
+        targetValue = if (pressed && enabled && !reduceMotion) 0.97f else 1f,
         animationSpec = spring(dampingRatio = 0.76f, stiffness = 700f),
         label = "card-action-scale"
     )
     val tint = when {
         spec.destructive -> colors.danger
         !enabled -> colors.textTertiary
-        else -> colors.textPrimary
+        else -> colors.accent
     }
     Column(
         modifier = modifier
-            .height(56.dp)
+             .height(56.dp)
+            .background(if (focused || pressed) colors.accentSoft else Color.Transparent)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clickable(
                 interactionSource = source,

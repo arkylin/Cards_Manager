@@ -30,14 +30,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +78,8 @@ import com.cardsmanager.app.ui.components.WalletToolbar
 import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletShapes
 import com.cardsmanager.app.ui.theme.WalletSpacing
+import com.cardsmanager.app.ui.theme.WalletDimens
+import com.cardsmanager.app.ui.theme.rememberReduceMotion
 import com.cardsmanager.app.ui.theme.palette
 import com.cardsmanager.app.ui.util.rememberCardImage
 import java.io.File
@@ -94,7 +95,9 @@ fun CardFormScreen(
     onPickGallery: (ImageSlot) -> Unit,
     onOpenCamera: (ImageSlot) -> Unit,
     onBack: () -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    onCropImage: (ImageSlot) -> Unit = {},
+    onRecognizeImage: (ImageSlot) -> Unit = {}
 ) {
     val colors = LocalWalletColors.current
     val title = if (draft.isEditing) "编辑卡片" else "添加卡片"
@@ -165,6 +168,33 @@ fun CardFormScreen(
                 )
                 Spacer(Modifier.height(WalletSpacing.xl))
 
+                SectionHeader("卡片图片", supporting = "正面用于卡面展示，背面也会一并加密。")
+                GroupedSurface(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth()) {
+                        ImageSlot.entries.forEachIndexed { index, slot ->
+                            if (index > 0) ListDivider(startPadding = 16)
+                            ImageSlotRow(
+                                slot = slot,
+                                draft = draft,
+                                imageFile = imageFile,
+                                importing = importing,
+                                onOpenCamera = onOpenCamera,
+                                onPickGallery = onPickGallery,
+                                onCropImage = onCropImage,
+                                onRecognizeImage = onRecognizeImage
+                            )
+                        }
+                    }
+                }
+                if (importing) {
+                    Spacer(Modifier.height(WalletSpacing.sm))
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().height(2.dp),
+                        color = colors.accent,
+                        trackColor = colors.divider
+                    )
+                }
+                Spacer(Modifier.height(WalletSpacing.xl))
                 FormCardPreview(draft, imageFile)
 
                 Spacer(Modifier.height(WalletSpacing.xxl))
@@ -239,32 +269,6 @@ fun CardFormScreen(
                 }
 
                 Spacer(Modifier.height(WalletSpacing.xxl))
-                SectionHeader("卡片图片", supporting = "正面用于卡面展示，背面也会一并加密。")
-                GroupedSurface(Modifier.fillMaxWidth()) {
-                    Column(Modifier.fillMaxWidth()) {
-                        ImageSlot.entries.forEachIndexed { index, slot ->
-                            if (index > 0) ListDivider(startPadding = 16)
-                            ImageSlotRow(
-                                slot = slot,
-                                draft = draft,
-                                imageFile = imageFile,
-                                importing = importing,
-                                onOpenCamera = onOpenCamera,
-                                onPickGallery = onPickGallery
-                            )
-                        }
-                    }
-                }
-                if (importing) {
-                    Spacer(Modifier.height(WalletSpacing.sm))
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().height(2.dp),
-                        color = colors.accent,
-                        trackColor = colors.divider
-                    )
-                }
-
-                Spacer(Modifier.height(WalletSpacing.xxl))
                 SectionHeader("卡面主题")
                 GroupedSurface(Modifier.fillMaxWidth()) {
                     Row(
@@ -307,12 +311,18 @@ private fun ImageSlotRow(
     imageFile: (String?) -> File?,
     importing: Boolean,
     onOpenCamera: (ImageSlot) -> Unit,
-    onPickGallery: (ImageSlot) -> Unit
+    onPickGallery: (ImageSlot) -> Unit,
+    onCropImage: (ImageSlot) -> Unit,
+    onRecognizeImage: (ImageSlot) -> Unit
 ) {
     val colors = LocalWalletColors.current
     val front = slot == ImageSlot.FRONT
     val label = if (front) "正面" else "背面"
-    val bitmap = rememberCardImage(imageFile(if (front) draft.frontImage else draft.backImage), 240)
+    val imageName = if (front) draft.frontImage else draft.backImage
+    val bitmap = rememberCardImage(
+        imageFile(imageName), 240, if (front) draft.frontCrop else draft.backCrop
+    )
+    Column(Modifier.fillMaxWidth()) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -346,8 +356,8 @@ private fun ImageSlotRow(
         Column(Modifier.weight(1f)) {
             Text(label, color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
             Text(
-                if (bitmap == null) "未添加" else "已加密保存",
-                color = if (bitmap == null) colors.textTertiary else colors.success,
+                if (imageName == null) "未添加" else "已加密保存",
+                color = if (imageName == null) colors.textTertiary else colors.success,
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -366,6 +376,31 @@ private fun ImageSlotRow(
             onClick = { onPickGallery(slot) }
         )
     }
+    if (imageName != null) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = WalletSpacing.sm)
+                .padding(bottom = WalletSpacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(WalletSpacing.xs, Alignment.End)
+        ) {
+            PhotoAction(
+                icon = Icons.Rounded.Crop,
+                contentDescription = "裁切${label}",
+                testTag = if (front) "form_crop_front" else "form_crop_back",
+                enabled = !importing,
+                onClick = { onCropImage(slot) },
+                label = "裁切"
+            )
+            PhotoAction(
+                icon = Icons.Rounded.DocumentScanner,
+                contentDescription = "识别${label}",
+                testTag = if (front) "form_ocr_front" else "form_ocr_back",
+                enabled = !importing,
+                onClick = { onRecognizeImage(slot) },
+                label = "识别"
+            )
+        }
+    }
+    }
 }
 
 @Composable
@@ -374,20 +409,23 @@ private fun PhotoAction(
     contentDescription: String,
     testTag: String,
     enabled: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    label: String? = null
 ) {
     val colors = LocalWalletColors.current
+    val reduceMotion = rememberReduceMotion()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val focused by source.collectIsFocusedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.94f else 1f,
+        targetValue = if (pressed && enabled && !reduceMotion) 0.97f else 1f,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 700f),
         label = "photo-action"
     )
     Box(
         modifier = Modifier
-            .size(48.dp)
+            .heightIn(min = WalletDimens.touchTarget)
+            .then(if (label == null) Modifier.width(WalletDimens.touchTarget) else Modifier)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clickable(
                 interactionSource = source,
@@ -401,24 +439,30 @@ private fun PhotoAction(
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center
     ) {
-        Box(
+        Row(
             Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(colors.surfacePressed)
+                .then(if (label == null) Modifier.size(40.dp) else Modifier.heightIn(min = WalletDimens.touchTarget))
+                .clip(WalletShapes.field)
+                .background(if (pressed || focused) colors.accentSoft else colors.fieldFill)
                 .border(
-                    if (focused) 2.dp else 1.dp,
-                    if (focused) colors.accent else colors.divider,
-                    CircleShape
-                ),
-            contentAlignment = Alignment.Center
+                    if (focused) 2.dp else 0.dp,
+                    if (focused) colors.accent else Color.Transparent,
+                    WalletShapes.field
+                )
+                .padding(horizontal = if (label == null) 0.dp else WalletSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(WalletSpacing.xs, Alignment.CenterHorizontally)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (enabled) colors.textPrimary else colors.textTertiary,
+                tint = if (enabled) colors.accent else colors.textTertiary,
                 modifier = Modifier.size(18.dp)
             )
+            if (label != null) {
+                Text(label, color = if (enabled) colors.accent else colors.textTertiary,
+                    style = MaterialTheme.typography.labelMedium)
+            }
         }
     }
 }
@@ -452,7 +496,7 @@ private fun ThemeSwatch(
                     .size(38.dp)
                     .clip(CircleShape)
                     .background(Brush.linearGradient(palette.gradient))
-                    .border(2.dp, if (selected) colors.accent else Color.White.copy(alpha = 0.18f), CircleShape),
+                    .border(WalletDimens.hairline, colors.divider, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 if (selected) {
@@ -476,8 +520,8 @@ private fun ThemeSwatch(
 @Composable
 private fun FormCardPreview(draft: CardDraft, imageFile: (String?) -> File?) {
     val palette = draft.theme.palette()
-    val image = rememberCardImage(imageFile(draft.frontImage), 720)
-    val shape = RoundedCornerShape(20.dp)
+    val image = rememberCardImage(imageFile(draft.frontImage), 720, draft.frontCrop)
+    val shape = WalletShapes.card
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -485,14 +529,8 @@ private fun FormCardPreview(draft: CardDraft, imageFile: (String?) -> File?) {
             .clip(shape)
             .background(Brush.linearGradient(palette.gradient))
             .border(
-                1.dp,
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.24f),
-                        Color.White.copy(alpha = 0.05f),
-                        Color.Black.copy(alpha = 0.20f)
-                    )
-                ),
+                WalletDimens.hairline,
+                palette.border,
                 shape
             )
     ) {
@@ -507,7 +545,7 @@ private fun FormCardPreview(draft: CardDraft, imageFile: (String?) -> File?) {
                         colorStops = arrayOf(
                             0f to Color.Transparent,
                             0.42f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.64f)
+                             1f to palette.imageOverlay
                         )
                     )
                 )
@@ -517,8 +555,8 @@ private fun FormCardPreview(draft: CardDraft, imageFile: (String?) -> File?) {
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(start = 18.dp, top = 16.dp)
-                .background(Color.Black.copy(alpha = 0.24f), CircleShape)
-                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                .background(palette.badgeFill, CircleShape)
+                .border(WalletDimens.hairline, palette.border, CircleShape)
                 .padding(horizontal = 9.dp, vertical = 3.dp),
             color = palette.onCardSecondary,
             style = MaterialTheme.typography.labelSmall
@@ -529,8 +567,8 @@ private fun FormCardPreview(draft: CardDraft, imageFile: (String?) -> File?) {
                 .padding(top = 14.dp, end = 16.dp)
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.20f))
-                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape),
+                .background(palette.avatarFill)
+                .border(WalletDimens.hairline, palette.border, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(

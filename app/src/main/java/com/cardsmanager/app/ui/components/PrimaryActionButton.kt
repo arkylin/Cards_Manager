@@ -38,14 +38,13 @@ fun PrimaryActionButton(
             .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
             .heightIn(min = WalletDimens.primaryActionHeight),
         shape = WalletShapes.toolbar,
-        fill = if (enabled) colors.accentButton.copy(alpha = 0.90f) else colors.surfacePressed,
+        fill = if (enabled) colors.accentButton else colors.surfacePressed,
         interactive = true,
         interactionSource = source,
         onClick = onClick,
         onClickLabel = text,
         enabled = enabled,
-        elevation = 9.dp,
-        gloss = 0.45f
+        elevation = WalletDimens.controlElevation
     ) {
         Row(
             modifier = Modifier

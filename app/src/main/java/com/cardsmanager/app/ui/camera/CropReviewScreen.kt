@@ -1,0 +1,438 @@
+package com.cardsmanager.app.ui.camera
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.cardsmanager.app.model.CropPoint
+import com.cardsmanager.app.model.CropQuad
+import com.cardsmanager.app.scan.CardQuadDetector
+import com.cardsmanager.app.scan.GrayImages
+import com.cardsmanager.app.ui.util.decodeCardBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+private val CropAccent = Color(0xFF7B6CFF)
+private val CropBackground = Color(0xFF0B0B0F)
+private val CropBar = Color(0xCC15151B)
+
+@Composable
+fun CropReviewScreen(
+    file: File,
+    initialQuad: CropQuad? = null,
+    onCancel: () -> Unit,
+    onConfirm: (CropQuad) -> Unit,
+    onRetake: (() -> Unit)? = null
+) {
+    var bitmap by remember(file) { mutableStateOf<Bitmap?>(null) }
+    var quad by remember(file) { mutableStateOf(initialQuad) }
+    var detecting by remember(file) {
+        mutableStateOf(initialQuad == null || !initialQuad.isValid())
+    }
+    var status by remember(file) { mutableStateOf<String?>(null) }
+    var detectRequest by remember(file) {
+        mutableIntStateOf(if (initialQuad == null || !initialQuad.isValid()) 1 else 0)
+    }
+
+    LaunchedEffect(file) {
+        val loaded = withContext(Dispatchers.IO) {
+            decodeCardBitmap(file, 1600)
+        }
+        if (loaded == null) {
+            status = "无法读取图片"
+            detecting = false
+            return@LaunchedEffect
+        }
+        bitmap = loaded
+        if (initialQuad != null && initialQuad.isValid()) {
+            quad = initialQuad
+            detecting = false
+            status = "拖动四角可微调裁切范围"
+        }
+    }
+
+    LaunchedEffect(bitmap, detectRequest) {
+        if (detectRequest <= 0) return@LaunchedEffect
+        val source = bitmap ?: return@LaunchedEffect
+        detecting = true
+        status = null
+        val detected = withContext(Dispatchers.Default) {
+            CardQuadDetector.detect(GrayImages.fromBitmap(source, 640))
+        }
+        quad = detected?.quad ?: guideQuad()
+        status = if (detected != null) {
+            "已识别卡片边缘，可拖动四角微调"
+        } else {
+            "未识别到卡片边缘，请手动拖动四角"
+        }
+        detecting = false
+        detectRequest = 0
+    }
+
+    val current = bitmap
+    DisposableEffect(current) {
+        onDispose {
+            if (current != null && !current.isRecycled) current.recycle()
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(CropBackground)
+            .testTag("crop_review")
+    ) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .padding(top = 68.dp, bottom = 104.dp)
+                .padding(horizontal = 12.dp)
+        ) {
+            if (current == null) {
+                CircularProgressIndicator(
+                    Modifier.align(Alignment.Center),
+                    color = Color.White,
+                    strokeWidth = 2.dp
+                )
+            } else {
+                val containerWidth = constraints.maxWidth.toFloat()
+                val containerHeight = constraints.maxHeight.toFloat()
+                val scale = min(
+                    containerWidth / current.width.toFloat(),
+                    containerHeight / current.height.toFloat()
+                )
+                val displayWidth = current.width * scale
+                val displayHeight = current.height * scale
+                val left = (containerWidth - displayWidth) / 2f
+                val top = (containerHeight - displayHeight) / 2f
+                val imageQuad = quad
+
+                Image(
+                    bitmap = current.asImageBitmap(),
+                    contentDescription = "待裁切的卡片原图",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit
+                )
+
+                if (imageQuad != null) {
+                    CropOverlay(
+                        quad = imageQuad,
+                        left = left,
+                        top = top,
+                        displayWidth = displayWidth,
+                        displayHeight = displayHeight
+                    )
+                    imageQuad.points.forEachIndexed { index, point ->
+                        CropHandle(
+                            index = index,
+                            x = left + point.x * displayWidth,
+                            y = top + point.y * displayHeight,
+                            displayWidth = displayWidth,
+                            displayHeight = displayHeight,
+                            quad = imageQuad,
+                            onQuadChange = { quad = it }
+                        )
+                    }
+                } else if (detecting) {
+                    CircularProgressIndicator(
+                        Modifier.align(Alignment.Center),
+                        color = Color.White,
+                        strokeWidth = 2.dp
+                    )
+                }
+            }
+        }
+
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(68.dp)
+                .background(CropBar)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RoundIcon(
+                icon = Icons.Rounded.Close,
+                contentDescription = "取消裁切",
+                testTag = "crop_cancel",
+                onClick = onCancel
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "调整卡片边框",
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                if (detecting) "识别中…" else "自动",
+                color = CropAccent,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .testTag("crop_auto")
+                    .clickable(enabled = current != null && !detecting) {
+                        detectRequest++
+                    }
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+            )
+        }
+
+        if (status != null) {
+            Text(
+                text = status.orEmpty(),
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 76.dp, start = 24.dp, end = 24.dp)
+            )
+        }
+
+        Row(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(CropBar)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (onRetake != null) {
+                BottomAction(
+                    text = "重拍",
+                    testTag = "crop_retake",
+                    onClick = onRetake
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            BottomAction(
+                text = "完成",
+                testTag = "crop_confirm",
+                prominent = true,
+                enabled = quad != null && !detecting,
+                onClick = { quad?.let(onConfirm) }
+            )
+        }
+    }
+
+}
+
+@Composable
+private fun CropOverlay(
+    quad: CropQuad,
+    left: Float,
+    top: Float,
+    displayWidth: Float,
+    displayHeight: Float
+) {
+    val points = quad.points
+    Canvas(Modifier.fillMaxSize()) {
+        val outer = Path().apply {
+            addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
+        }
+        val inner = Path().apply {
+            moveTo(left + points[0].x * displayWidth, top + points[0].y * displayHeight)
+            lineTo(left + points[1].x * displayWidth, top + points[1].y * displayHeight)
+            lineTo(left + points[2].x * displayWidth, top + points[2].y * displayHeight)
+            lineTo(left + points[3].x * displayWidth, top + points[3].y * displayHeight)
+            close()
+        }
+        val outside = Path()
+        outside.op(outer, inner, PathOperation.Difference)
+        drawPath(outside, Color.Black.copy(alpha = 0.55f))
+        drawPath(inner, CropAccent, style = Stroke(width = 2.dp.toPx()))
+        drawLine(
+            color = Color.White.copy(alpha = 0.18f),
+            start = Offset(left + points[0].x * displayWidth, top + points[0].y * displayHeight),
+            end = Offset(left + points[2].x * displayWidth, top + points[2].y * displayHeight),
+            strokeWidth = 1.dp.toPx()
+        )
+        drawLine(
+            color = Color.White.copy(alpha = 0.18f),
+            start = Offset(left + points[1].x * displayWidth, top + points[1].y * displayHeight),
+            end = Offset(left + points[3].x * displayWidth, top + points[3].y * displayHeight),
+            strokeWidth = 1.dp.toPx()
+        )
+    }
+}
+
+@Composable
+private fun CropHandle(
+    index: Int,
+    x: Float,
+    y: Float,
+    displayWidth: Float,
+    displayHeight: Float,
+    quad: CropQuad?,
+    onQuadChange: (CropQuad) -> Unit
+) {
+    val density = LocalDensity.current
+    val touchSize = 48.dp
+    val touchPx = with(density) { touchSize.toPx() }
+    val currentQuad = rememberUpdatedState(quad)
+    Box(
+        modifier = Modifier
+            .size(touchSize)
+            .offset {
+                IntOffset(
+                    (x - touchPx / 2f).roundToInt(),
+                    (y - touchPx / 2f).roundToInt()
+                )
+            }
+            .testTag("crop_handle_$index")
+            .semantics {
+                contentDescription = when (index) {
+                    0 -> "左上角"
+                    1 -> "右上角"
+                    2 -> "右下角"
+                    else -> "左下角"
+                }
+                role = Role.Button
+            }
+            .pointerInput(index, displayWidth, displayHeight) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    val source = currentQuad.value ?: return@detectDragGestures
+                    val points = source.points
+                    val point = points[index]
+                    val moved = source.withPoint(
+                        index,
+                        CropPoint(
+                            (point.x + dragAmount.x / displayWidth).coerceIn(0f, 1f),
+                            (point.y + dragAmount.y / displayHeight).coerceIn(0f, 1f)
+                        )
+                    )
+                    if (moved != null) onQuadChange(moved)
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier
+                .size(22.dp)
+                .background(Color.White, CircleShape)
+                .border(3.dp, CropAccent, CircleShape)
+        )
+    }
+}
+
+@Composable
+private fun RoundIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .testTag(testTag)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = contentDescription,
+                onClick = onClick
+            )
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+    }
+}
+
+@Composable
+private fun BottomAction(
+    text: String,
+    testTag: String,
+    onClick: () -> Unit,
+    prominent: Boolean = false,
+    enabled: Boolean = true
+) {
+    Box(
+        modifier = Modifier
+            .height(48.dp)
+            .testTag(testTag)
+            .background(
+                if (prominent) {
+                    if (enabled) CropAccent else Color.White.copy(alpha = 0.16f)
+                } else {
+                    Color.White.copy(alpha = 0.12f)
+                },
+                RoundedCornerShape(14.dp)
+            )
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = text, onClick = onClick)
+            .padding(horizontal = 20.dp)
+            .semantics { contentDescription = text },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = if (enabled) Color.White else Color.White.copy(alpha = 0.45f),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+private fun guideQuad(): CropQuad = CropQuad(
+    topLeft = CropPoint(0.08f, 0.10f),
+    topRight = CropPoint(0.92f, 0.10f),
+    bottomRight = CropPoint(0.92f, 0.90f),
+    bottomLeft = CropPoint(0.08f, 0.90f)
+)

@@ -7,7 +7,19 @@ import androidx.compose.runtime.setValue
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
-enum class ThemeStyle { GLASS, MINIMAL, WARM }
+enum class ThemeStyle {
+    CLASSIC, MINIMAL, WARM;
+
+    internal val storageName: String
+        get() = if (this == CLASSIC) "GLASS" else name
+
+    companion object {
+        fun fromName(value: String?): ThemeStyle = when (value) {
+            "GLASS", "CLASSIC" -> CLASSIC
+            else -> entries.firstOrNull { it.name == value } ?: CLASSIC
+        }
+    }
+}
 
 enum class LockTimeout(val seconds: Int, val label: String) {
     IMMEDIATE(0, "立即"),
@@ -20,13 +32,12 @@ class SettingsStore(context: Context) {
 
     var themeMode by mutableStateOf(
         ThemeMode.entries.firstOrNull { it.name == prefs.getString(KEY_THEME_MODE, null) }
-            ?: ThemeMode.SYSTEM
+            ?: ThemeMode.LIGHT
     )
         private set
 
     var themeStyle by mutableStateOf(
-        ThemeStyle.entries.firstOrNull { it.name == prefs.getString(KEY_THEME_STYLE, null) }
-            ?: ThemeStyle.GLASS
+        ThemeStyle.fromName(prefs.getString(KEY_THEME_STYLE, null))
     )
         private set
 
@@ -43,7 +54,7 @@ class SettingsStore(context: Context) {
 
     fun updateThemeStyle(style: ThemeStyle) {
         themeStyle = style
-        prefs.edit().putString(KEY_THEME_STYLE, style.name).apply()
+        prefs.edit().putString(KEY_THEME_STYLE, style.storageName).apply()
     }
 
     fun updateLockTimeout(timeout: LockTimeout) {

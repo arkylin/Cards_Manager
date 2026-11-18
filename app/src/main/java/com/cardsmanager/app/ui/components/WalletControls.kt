@@ -77,6 +77,8 @@ import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletDimens
 import com.cardsmanager.app.ui.theme.WalletShapes
 import com.cardsmanager.app.ui.theme.WalletSpacing
+import com.cardsmanager.app.ui.theme.rememberReduceMotion
+import java.util.Locale
 
 @Composable
 fun WalletTextField(
@@ -212,11 +214,12 @@ fun ChoiceChip(
     leadingIcon: ImageVector? = null
 ) {
     val colors = LocalWalletColors.current
+    val reduceMotion = rememberReduceMotion()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val focused by source.collectIsFocusedAsState()
     val scale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (pressed) 0.97f else 1f,
+        targetValue = if (pressed && enabled && !reduceMotion) 0.97f else 1f,
         animationSpec = spring(dampingRatio = 0.8f, stiffness = 700f),
         label = "chip-press"
     )
@@ -239,15 +242,15 @@ fun ChoiceChip(
     ) {
         Row(
             modifier = Modifier
-                .height(40.dp)
+                .heightIn(min = 40.dp)
                 .clip(CircleShape)
-                .background(if (selected) colors.accentSoft else colors.fieldFill)
+                .background(if (!enabled) colors.surfacePressed else if (selected) colors.accent else colors.surface)
                 .border(
-                    if (focused) 2.dp else 1.dp,
+                    if (focused) 2.dp else WalletDimens.hairline,
                     when {
                         focused -> colors.accent
-                        selected -> colors.accent.copy(alpha = 0.40f)
-                        else -> Color.Transparent
+                        selected -> Color.Transparent
+                        else -> colors.divider
                     },
                     CircleShape
                 )
@@ -259,13 +262,13 @@ fun ChoiceChip(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = if (selected) colors.accent else colors.textSecondary,
+                    tint = if (!enabled) colors.textTertiary else if (selected) colors.onAccent else colors.textSecondary,
                     modifier = Modifier.size(15.dp)
                 )
             }
             Text(
                 text = label,
-                color = if (selected) colors.accent else colors.textSecondary,
+                color = if (!enabled) colors.textTertiary else if (selected) colors.onAccent else colors.textPrimary,
                 style = MaterialTheme.typography.labelMedium
             )
         }
@@ -287,8 +290,7 @@ fun <T> SegmentedControl(
         val container = Modifier
             .fillMaxWidth()
             .clip(WalletShapes.field)
-            .background(colors.fieldFill)
-            .border(1.dp, colors.divider, WalletShapes.field)
+            .background(colors.segmentedTrack)
 
         if (useVerticalLayout) {
             Column(
@@ -342,12 +344,13 @@ private fun SegmentOption(
     )
     Box(
         modifier = modifier
+            .shadow(if (selected) WalletDimens.controlElevation else 0.dp, WalletShapes.small)
             .clip(WalletShapes.small)
             .background(selectedBackground)
             .border(
                 width = when {
                     focused -> 2.dp
-                    selected -> 1.dp
+                    selected -> 0.dp
                     else -> 0.dp
                 },
                 color = when {
@@ -371,7 +374,7 @@ private fun SegmentOption(
     ) {
         Text(
             text = label,
-            color = if (selected) colors.accent else colors.textSecondary,
+            color = if (!enabled) colors.textTertiary else colors.textPrimary,
             style = MaterialTheme.typography.labelMedium,
             textAlign = TextAlign.Center
         )
@@ -391,7 +394,7 @@ fun WalletSwitch(
     val pressed by source.collectIsPressedAsState()
     val focused by source.collectIsFocusedAsState()
     val track by animateColorAsState(
-        targetValue = if (checked) colors.accentButton else colors.surfacePressed,
+        targetValue = if (checked && enabled) colors.switchTrack else colors.surfacePressed,
         animationSpec = androidx.compose.animation.core.tween(160),
         label = "switch-track"
     )
@@ -478,8 +481,8 @@ fun WalletDialog(
                     .heightIn(max = panelMaxHeight)
                     .testTag("wallet_dialog"),
                 shape = WalletShapes.dialog,
-                fill = colors.surfaceHigh.copy(alpha = if (colors.dark) 0.84f else 0.88f),
-                elevation = 16.dp,
+                fill = colors.surface,
+                elevation = WalletDimens.controlElevation,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
             ) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -496,28 +499,33 @@ fun WalletDialog(
                             title,
                             color = colors.textPrimary,
                             style = MaterialTheme.typography.headlineSmall,
-                            modifier = Modifier.semantics { heading() }
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().semantics { heading() }
                         )
                         if (!message.isNullOrBlank()) {
                             Text(
                                 message,
                                 color = colors.textSecondary,
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                         content()
                     }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.divider))
+                    Box(Modifier.fillMaxWidth().height(WalletDimens.hairline).background(colors.divider))
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.End,
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         DialogTextButton(
                             text = dismissText,
-                            color = colors.textSecondary,
+                            color = colors.accent,
+                            modifier = Modifier.weight(1f),
                             onClick = onDismiss
                         )
+                        Box(Modifier.width(WalletDimens.hairline).height(WalletDimens.touchTarget).background(colors.divider))
                         DialogTextButton(
                             text = confirmText,
                             color = when {
@@ -526,6 +534,7 @@ fun WalletDialog(
                                 else -> colors.accent
                             },
                             enabled = confirmEnabled,
+                            modifier = Modifier.weight(1f),
                             onClick = onConfirm
                         )
                     }
@@ -540,14 +549,14 @@ private fun DialogTextButton(
     text: String,
     color: Color,
     onClick: () -> Unit,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Box(
-        modifier = Modifier
+        modifier = modifier
             .heightIn(min = WalletDimens.touchTarget)
-            .clip(CircleShape)
             .background(if (focused) color.copy(alpha = 0.12f) else Color.Transparent)
             .clickable(
                 interactionSource = source,
@@ -579,7 +588,7 @@ fun SectionHeader(
         modifier = modifier.padding(start = 4.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Text(title, color = colors.textSecondary, style = MaterialTheme.typography.labelMedium)
+        Text(title.uppercase(Locale.ROOT), color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
         if (supporting != null) {
             Text(supporting, color = colors.textTertiary, style = MaterialTheme.typography.bodySmall)
         }
@@ -593,7 +602,7 @@ fun ListDivider(modifier: Modifier = Modifier, startPadding: Int = 16) {
         modifier
             .fillMaxWidth()
             .padding(start = startPadding.dp)
-            .height(1.dp)
+            .height(WalletDimens.hairline)
             .background(colors.divider)
     )
 }

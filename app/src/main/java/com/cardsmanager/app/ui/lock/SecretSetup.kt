@@ -49,6 +49,7 @@ import com.cardsmanager.app.ui.components.WalletTextField
 import com.cardsmanager.app.ui.components.WalletToolbar
 import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletSpacing
+import com.cardsmanager.app.ui.theme.WalletDimens
 
 @Composable
 fun SecretSetupScreen(
@@ -109,7 +110,7 @@ fun SecretSetupScreen(
                 title = toolbarTitle,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = WalletDimens.screenPadding)
             )
         }
     ) {
@@ -117,10 +118,10 @@ fun SecretSetupScreen(
             Column(
                 modifier = modifier
                     .fillMaxWidth()
-                    .heightIn(min = maxHeight)
                     .verticalScroll(setupScrollState)
-                    .padding(horizontal = 24.dp)
-                    .padding(top = 84.dp, bottom = 28.dp),
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = WalletSpacing.xl)
+                    .padding(top = WalletDimens.toolbarHeight + WalletSpacing.xl, bottom = WalletSpacing.xxl),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {

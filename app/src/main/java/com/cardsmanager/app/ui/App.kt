@@ -67,11 +67,20 @@ import com.cardsmanager.app.security.BootstrapResult
 import com.cardsmanager.app.security.CryptoManager
 import com.cardsmanager.app.security.StorageMigration
 import com.cardsmanager.app.security.TransientDataCleaner
+import com.cardsmanager.app.scan.CardTextParser
+import com.cardsmanager.app.scan.CardTextRecognizer
+import com.cardsmanager.app.scan.CardTextSuggestions
 import com.cardsmanager.app.security.WalletSecurity
+import com.cardsmanager.app.settings.LauncherIcon
+import com.cardsmanager.app.settings.LauncherIconController
 import com.cardsmanager.app.settings.SettingsStore
+import com.cardsmanager.app.settings.ThemeStyle
 import com.cardsmanager.app.state.CardStore
 import com.cardsmanager.app.ui.camera.CameraCaptureScreen
+import com.cardsmanager.app.ui.camera.CropReviewScreen
 import com.cardsmanager.app.ui.form.CardFormScreen
+import com.cardsmanager.app.ui.form.OcrReviewDialog
+import com.cardsmanager.app.ui.util.decodeCardBitmap
 import com.cardsmanager.app.ui.home.HomeScreen
 import com.cardsmanager.app.ui.lock.KeyLostScreen
 import com.cardsmanager.app.ui.lock.LockScreen
@@ -93,6 +102,21 @@ import java.io.File
 fun App() {
     val context = LocalContext.current
     val settings = remember { SettingsStore(context) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            LauncherIconController.defer(context, settings.themeStyle.toLauncherIcon())
+        }
+    }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                LauncherIconController.flushPending(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     CardsManagerTheme(mode = settings.themeMode, style = settings.themeStyle) {
         WalletRoot(settings)
     }
@@ -181,6 +205,7 @@ private fun WalletRoot(settings: SettingsStore) {
                 lockType = lockType,
                 pinLength = pinLength,
                 biometricEnabled = biometricEnabled && biometric?.canAuthenticate() == true,
+                autoPromptSessionId = lockVersion,
                 submitting = submitting,
                 error = lockError,
                 onSecret = { secret ->
@@ -203,9 +228,10 @@ private fun WalletRoot(settings: SettingsStore) {
                         lockError = null
                         biometric.unlock { ok ->
                             if (ok) {
+                                AppLockGate.biometricAutoPrompt.markSucceeded(lockVersion)
                                 scope.launch { enterSession() }
                             } else {
-                                lockError = "指纹解锁失败，请使用凭据"
+                                lockError = "指纹解锁未完成，请使用凭据"
                             }
                         }
                     }
@@ -280,6 +306,8 @@ private fun WalletSession(
     var pendingSlot by remember { mutableStateOf(ImageSlot.FRONT) }
     var expandedCardId by rememberSaveable { mutableStateOf<String?>(null) }
     var deletingCardId by remember { mutableStateOf<String?>(null) }
+    var recognizing by remember { mutableStateOf(false) }
+    var ocrDialog by remember { mutableStateOf<OcrDialogState?>(null) }
 
     LaunchedEffect(store) { store.load() }
     LaunchedEffect(store.loading, store.cards.toList()) {
@@ -307,10 +335,11 @@ private fun WalletSession(
         AppLockGate.suppressAutoLockUntil = 0
         AppLockGate.lastStoppedAt = 0
         val target = draft
+        val slot = pendingSlot
         if (uri != null && target != null) {
             scope.launch {
                 importing = true
-                val saved = store.importImage(uri, target.id, pendingSlot)
+                val saved = store.importImage(uri, target.id, slot)
                 importing = false
                 if (saved == null) {
                     toast("图片导入失败，请重试")
@@ -320,10 +349,15 @@ private fun WalletSession(
                             current
                         } else {
                             current.copy(
-                                frontImage = if (pendingSlot == ImageSlot.FRONT) saved else current.frontImage,
-                                backImage = if (pendingSlot == ImageSlot.BACK) saved else current.backImage
+                                frontImage = if (slot == ImageSlot.FRONT) saved else current.frontImage,
+                                backImage = if (slot == ImageSlot.BACK) saved else current.backImage,
+                                frontCrop = if (slot == ImageSlot.FRONT) null else current.frontCrop,
+                                backCrop = if (slot == ImageSlot.BACK) null else current.backCrop
                             )
                         }
+                    }
+                    if (draft?.id == target.id && navigator.current is AppScreen.Form) {
+                        navigator.push(AppScreen.Crop(slot, saved))
                     }
                 }
             }
@@ -358,6 +392,66 @@ private fun WalletSession(
             navigator.push(AppScreen.Camera(slot))
         } else {
             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    fun openCropImage(slot: ImageSlot) {
+        val current = draft ?: return
+        val imageName = if (slot == ImageSlot.FRONT) current.frontImage else current.backImage
+        if (imageName == null || store.imageFile(imageName) == null) {
+            toast("请先添加卡面图片")
+            return
+        }
+        if (navigator.current is AppScreen.Form) {
+            navigator.push(AppScreen.Crop(slot, imageName))
+        }
+    }
+
+    fun recognizeImage(slot: ImageSlot) {
+        val target = draft ?: return
+        if (recognizing) return
+        val imageName = if (slot == ImageSlot.FRONT) target.frontImage else target.backImage
+        if (imageName == null) {
+            toast("请先添加卡面图片")
+            return
+        }
+        val file = store.imageFile(imageName) ?: return
+        val crop = if (slot == ImageSlot.FRONT) target.frontCrop else target.backCrop
+        recognizing = true
+        toast("正在离线识别卡面文字…")
+        scope.launch {
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    val bitmap = decodeCardBitmap(file, 1600, crop)
+                        ?: return@withContext null
+                    try {
+                        val recognized = CardTextRecognizer.recognize(bitmap)
+                        val suggestions = recognized?.let { CardTextParser.parse(it.lines) }
+                        if (recognized == null || suggestions == null) {
+                            null
+                        } else {
+                            recognized.lines to suggestions
+                        }
+                    } finally {
+                        bitmap.recycle()
+                    }
+                }
+            } catch (_: Throwable) {
+                null
+            } finally {
+                recognizing = false
+            }
+            if (result == null || result.first.isEmpty()) {
+                toast("未识别到可用文字，请换一张更清晰的卡面")
+            } else if (draft?.id == target.id) {
+                ocrDialog = OcrDialogState(target.id, result.first, result.second)
+            }
+        }
+    }
+
+    fun applyOcrValue(cardId: String, update: (CardDraft) -> CardDraft) {
+        draft = draft?.let { current ->
+            if (current.id == cardId) update(current) else current
         }
     }
 
@@ -465,6 +559,8 @@ private fun WalletSession(
                         onDraftChange = { updated -> draft = updated },
                         onPickGallery = { slot -> openGallery(slot) },
                         onOpenCamera = { slot -> openCamera(slot) },
+                        onCropImage = { slot -> openCropImage(slot) },
+                        onRecognizeImage = { slot -> recognizeImage(slot) },
                         onBack = {
                             draft = null
                             handleBack()
@@ -491,7 +587,7 @@ private fun WalletSession(
 
             is AppScreen.Camera -> {
                 CameraCaptureScreen(
-                    onCaptured = { file ->
+                    onCaptured = { file, crop ->
                         val target = draft
                         if (target == null) {
                             file.delete()
@@ -505,10 +601,14 @@ private fun WalletSession(
                                 if (saved == null) {
                                     toast("照片处理失败，请重试")
                                 } else if (draft?.id == target.id) {
-                                    draft = draft?.copy(
-                                        frontImage = if (screen.slot == ImageSlot.FRONT) saved else draft?.frontImage,
-                                        backImage = if (screen.slot == ImageSlot.BACK) saved else draft?.backImage
-                                    )
+                                    draft = draft?.let { current ->
+                                        current.copy(
+                                            frontImage = if (screen.slot == ImageSlot.FRONT) saved else current.frontImage,
+                                            backImage = if (screen.slot == ImageSlot.BACK) saved else current.backImage,
+                                            frontCrop = if (screen.slot == ImageSlot.FRONT) crop else current.frontCrop,
+                                            backCrop = if (screen.slot == ImageSlot.BACK) crop else current.backCrop
+                                        )
+                                    }
                                 }
                                 if (navigator.current === screen) navigator.pop()
                             }
@@ -518,7 +618,62 @@ private fun WalletSession(
                     onError = { message -> toast(message) }
                 )
             }
+
+            is AppScreen.Crop -> {
+                val current = draft
+                val imageName = current?.let {
+                    if (screen.slot == ImageSlot.FRONT) it.frontImage else it.backImage
+                }
+                val imageFile = imageName?.let(store::imageFile)
+                if (current == null || imageFile == null) {
+                    Box(Modifier.fillMaxSize())
+                } else {
+                    CropReviewScreen(
+                        file = imageFile,
+                        initialQuad = if (screen.slot == ImageSlot.FRONT) {
+                            current.frontCrop
+                        } else {
+                            current.backCrop
+                        },
+                        onCancel = {
+                            if (navigator.current === screen) navigator.pop()
+                        },
+                        onConfirm = { quad ->
+                            draft = draft?.let { latest ->
+                                if (latest.id != current.id) {
+                                    latest
+                                } else if (screen.slot == ImageSlot.FRONT) {
+                                    latest.copy(frontCrop = quad)
+                                } else {
+                                    latest.copy(backCrop = quad)
+                                }
+                            }
+                            if (navigator.current === screen) navigator.pop()
+                        }
+                    )
+                }
+            }
         }
+    }
+
+    ocrDialog?.let { state ->
+        OcrReviewDialog(
+            lines = state.lines,
+            suggestions = state.suggestions,
+            onUseNumber = { value ->
+                applyOcrValue(state.cardId) { it.copy(cardNumber = value) }
+                toast("已填入卡号")
+            },
+            onUseExpiry = { value ->
+                applyOcrValue(state.cardId) { it.copy(validUntil = value) }
+                toast("已填入有效期")
+            },
+            onUseName = { value ->
+                applyOcrValue(state.cardId) { it.copy(name = value, nameError = null) }
+                toast("已填入名称")
+            },
+            onDismiss = { ocrDialog = null }
+        )
     }
 }
 
@@ -559,6 +714,18 @@ private fun AutoLock(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+}
+
+private data class OcrDialogState(
+    val cardId: String,
+    val lines: List<String>,
+    val suggestions: CardTextSuggestions
+)
+
+private fun ThemeStyle.toLauncherIcon(): LauncherIcon = when (this) {
+    ThemeStyle.CLASSIC -> LauncherIcon.CLASSIC
+    ThemeStyle.MINIMAL -> LauncherIcon.MINIMAL
+    ThemeStyle.WARM -> LauncherIcon.WARM
 }
 
 private fun clearWalletFiles(context: Context) {

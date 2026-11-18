@@ -4,11 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,8 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
@@ -46,7 +39,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
@@ -56,14 +48,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.cardsmanager.app.model.CardRecord
+import com.cardsmanager.app.model.CardTheme
 import com.cardsmanager.app.ui.components.AccordionCardPack
 import com.cardsmanager.app.ui.components.PrimaryActionButton
 import com.cardsmanager.app.ui.components.WalletBackdrop
 import com.cardsmanager.app.ui.components.WalletDialog
 import com.cardsmanager.app.ui.components.WalletIconButton
 import com.cardsmanager.app.ui.theme.LocalWalletColors
-import com.cardsmanager.app.ui.theme.WalletShapes
 import com.cardsmanager.app.ui.theme.WalletSpacing
+import com.cardsmanager.app.ui.theme.WalletDimens
+import com.cardsmanager.app.ui.theme.palette
 import java.io.File
 
 @Composable
@@ -78,7 +72,6 @@ fun HomeScreen(
     onEdit: (CardRecord) -> Unit,
     onDelete: (CardRecord) -> Unit
 ) {
-    val colors = LocalWalletColors.current
     val context = LocalContext.current
     var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteConfirmed by rememberSaveable(pendingDeleteId) { mutableStateOf(false) }
@@ -88,25 +81,22 @@ fun HomeScreen(
     WalletBackdrop(
         backdropActive = !homeScrollState.isScrollInProgress,
         overlay = {
-            WalletIconButton(
-                icon = Icons.Rounded.Settings,
-                contentDescription = "设置",
-                onClick = onSettings,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = WalletSpacing.lg, top = WalletSpacing.lg)
-            )
-            if (!loading) {
-                PrimaryActionButton(
-                    text = "添加卡片",
-                    onClick = onAdd,
+            Row(
+                Modifier.align(Alignment.TopEnd)
+                    .padding(end = WalletSpacing.lg, top = WalletSpacing.lg),
+                horizontalArrangement = Arrangement.spacedBy(WalletSpacing.xs)
+            ) {
+                WalletIconButton(
+                    icon = Icons.Rounded.Settings,
+                    contentDescription = "设置",
+                    onClick = onSettings
+                )
+                WalletIconButton(
                     icon = Icons.Rounded.Add,
-                    fillWidth = false,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .widthIn(min = 184.dp)
-                        .padding(bottom = WalletSpacing.md)
-                        .testTag("home_add")
+                    contentDescription = "添加卡片",
+                    onClick = onAdd,
+                    enabled = !loading,
+                    modifier = Modifier.testTag("home_add")
                 )
             }
         }
@@ -118,6 +108,7 @@ fun HomeScreen(
             when {
                 loading -> LoadingWallet(Modifier.fillMaxWidth().weight(1f))
                 cards.isEmpty() -> EmptyWallet(
+                    onAdd = onAdd,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     scrollState = homeScrollState
                 )
@@ -127,7 +118,7 @@ fun HomeScreen(
                         .weight(1f)
                         .verticalScroll(homeScrollState)
                         .padding(horizontal = WalletSpacing.lg)
-                        .padding(bottom = 104.dp)
+                        .padding(bottom = WalletSpacing.xl)
                 ) {
                     AccordionCardPack(
                         cards = cards,
@@ -181,32 +172,21 @@ private fun HomeHeader(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = WalletSpacing.lg)
-            .padding(end = 64.dp)
             .padding(top = WalletSpacing.lg, bottom = WalletSpacing.md)
     ) {
         Text(
             text = "卡包",
             style = MaterialTheme.typography.displayLarge,
             color = colors.textPrimary,
-            modifier = Modifier.semantics { heading() }
+            modifier = Modifier.padding(end = WalletDimens.touchTarget * 2 + WalletSpacing.xs)
+                .semantics { heading() }
         )
         Spacer(Modifier.height(WalletSpacing.xs))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Lock,
-                contentDescription = null,
-                tint = colors.success,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = "共 $cardCount 张卡片 · 本地加密",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary
-            )
-        }
+        Text(
+            text = "共 $cardCount 张卡片 · 本地加密",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary
+        )
     }
 }
 
@@ -237,6 +217,7 @@ private fun LoadingWallet(modifier: Modifier = Modifier) {
 
 @Composable
 private fun EmptyWallet(
+    onAdd: () -> Unit,
     modifier: Modifier = Modifier,
     scrollState: ScrollState = rememberScrollState()
 ) {
@@ -248,27 +229,33 @@ private fun EmptyWallet(
                 .verticalScroll(scrollState)
                 .heightIn(min = maxHeight)
                 .padding(horizontal = WalletSpacing.xl)
-                .padding(bottom = 104.dp),
+                .padding(vertical = WalletSpacing.xl),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             EmptyWalletIllustration()
             Spacer(Modifier.height(WalletSpacing.xl))
             Text(
-                text = "从第一张卡开始",
+                text = "还没有卡片",
                 style = MaterialTheme.typography.headlineLarge,
                 color = colors.textPrimary,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(WalletSpacing.xs))
             Text(
-                text = "拍照或从相册导入，卡片、票券与会员卡都会安全地留在本机。",
+                text = "拍照或从相册添加你的第一张卡片",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.width(300.dp)
+                modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(WalletSpacing.lg))
+            PrimaryActionButton(
+                text = "添加第一张卡片",
+                onClick = onAdd,
+                modifier = Modifier.testTag("home_add_first")
+            )
+            Spacer(Modifier.height(WalletSpacing.md))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -292,6 +279,7 @@ private fun EmptyWallet(
 @Composable
 private fun EmptyWalletIllustration() {
     val colors = LocalWalletColors.current
+    val palette = CardTheme.PORCELAIN.palette()
     Canvas(Modifier.size(width = 244.dp, height = 176.dp)) {
         val cardSize = Size(size.width * 0.78f, size.height * 0.67f)
         val radius = CornerRadius(20.dp.toPx())
@@ -309,14 +297,14 @@ private fun EmptyWalletIllustration() {
             Triple(
                 Offset(size.width * 0.18f, size.height * 0.18f),
                 3f,
-                listOf(Color(0xFF363B45), Color(0xFF171A1F))
+                palette.gradient
             )
         )
-        cards.forEachIndexed { index, (origin, rotation, gradientColors) ->
+        cards.forEach { (origin, rotation, gradientColors) ->
             val pivot = origin + Offset(cardSize.width / 2f, cardSize.height / 2f)
             withTransform({ rotate(rotation, pivot) }) {
                 drawRoundRect(
-                    color = Color.Black.copy(alpha = 0.10f + index * 0.025f),
+                    color = colors.controlShadow,
                     topLeft = origin + Offset(0f, 6.dp.toPx()),
                     size = cardSize,
                     cornerRadius = radius
@@ -332,11 +320,7 @@ private fun EmptyWalletIllustration() {
                     cornerRadius = radius
                 )
                 drawRoundRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.36f), Color.Transparent),
-                        start = origin,
-                        end = origin + Offset(cardSize.width * 0.8f, cardSize.height * 0.6f)
-                    ),
+                    color = colors.divider,
                     topLeft = origin,
                     size = cardSize,
                     cornerRadius = radius,
@@ -346,18 +330,18 @@ private fun EmptyWalletIllustration() {
         }
         val frontOrigin = cards.last().first + Offset(22.dp.toPx(), 20.dp.toPx())
         drawCircle(
-            color = Color.White.copy(alpha = 0.10f),
+            color = palette.avatarFill,
             radius = 24.dp.toPx(),
             center = frontOrigin + Offset(cardSize.width - 35.dp.toPx(), 34.dp.toPx())
         )
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.26f),
+            color = palette.onCardSecondary,
             topLeft = frontOrigin,
             size = Size(cardSize.width * 0.34f, 5.dp.toPx()),
             cornerRadius = CornerRadius(3.dp.toPx())
         )
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.12f),
+            color = palette.onCardSecondary.copy(alpha = 0.4f),
             topLeft = frontOrigin + Offset(0f, cardSize.height - 28.dp.toPx()),
             size = Size(cardSize.width * 0.48f, 4.dp.toPx()),
             cornerRadius = CornerRadius(2.dp.toPx())

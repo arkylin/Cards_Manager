@@ -1,10 +1,11 @@
 package com.cardsmanager.app.security
 
 import android.app.Activity
-import android.hardware.biometrics.BiometricManager
-import android.hardware.biometrics.BiometricPrompt
-import android.os.Build
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.Cipher
 
 class BiometricHelper(
@@ -12,14 +13,10 @@ class BiometricHelper(
     private val crypto: CryptoManager
 ) {
     fun canAuthenticate(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
-        val manager = activity.getSystemService(BiometricManager::class.java) ?: return false
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
-                BiometricManager.BIOMETRIC_SUCCESS
-        } else {
-            manager.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS
-        }
+        val host = activity as? FragmentActivity ?: return false
+        return BiometricManager.from(host)
+            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+            BiometricManager.BIOMETRIC_SUCCESS
     }
 
     fun unlock(onResult: (Boolean) -> Unit) {
@@ -28,7 +25,7 @@ class BiometricHelper(
             onResult(false)
             return
         }
-        prompt(cipher, "指纹解锁", "使用密码") { authenticated ->
+        authenticate(cipher, "指纹解锁", "使用应用凭据") { authenticated ->
             onResult(authenticated && crypto.completeBiometricUnlock(cipher))
         }
     }
@@ -39,49 +36,52 @@ class BiometricHelper(
             onResult(false)
             return
         }
-        prompt(cipher, "启用指纹解锁", "取消") { authenticated ->
+        authenticate(cipher, "启用指纹解锁", "取消") { authenticated ->
             onResult(authenticated && crypto.completeBiometricSetup(cipher))
         }
     }
 
-    private fun prompt(
+    private fun authenticate(
         cipher: Cipher,
         title: String,
         negative: String,
         onResult: (Boolean) -> Unit
     ) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+        val host = activity as? FragmentActivity
+        if (host == null) {
             onResult(false)
             return
         }
-        val executor = ContextCompat.getMainExecutor(activity)
-        val prompt = BiometricPrompt.Builder(activity)
-            .setTitle(title)
-            .setSubtitle("卡包本地加密数据")
-            .setNegativeButton(negative, executor) { _, _ -> onResult(false) }
-            .build()
+        val delivered = AtomicBoolean(false)
+        val finish: (Boolean) -> Unit = { authenticated ->
+            if (delivered.compareAndSet(false, true)) onResult(authenticated)
+        }
+        val executor = ContextCompat.getMainExecutor(host)
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                onResult(true)
+                finish(true)
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                onResult(false)
+                finish(false)
             }
 
             override fun onAuthenticationFailed() {
-                // Keep the prompt open; the user may retry the fingerprint.
+                // Keep the prompt open so the user can retry the fingerprint.
             }
         }
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(title)
+            .setSubtitle("卡包本地加密数据")
+            .setNegativeButtonText(negative)
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .setConfirmationRequired(false)
+            .build()
         try {
-            prompt.authenticate(
-                BiometricPrompt.CryptoObject(cipher),
-                android.os.CancellationSignal(),
-                executor,
-                callback
-            )
+            BiometricPrompt(host, executor, callback)
+                .authenticate(info, BiometricPrompt.CryptoObject(cipher))
         } catch (_: Throwable) {
-            onResult(false)
+            finish(false)
         }
     }
 }

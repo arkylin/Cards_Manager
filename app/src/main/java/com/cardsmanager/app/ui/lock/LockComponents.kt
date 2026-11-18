@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +47,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.cardsmanager.app.ui.theme.LocalWalletColors
+import com.cardsmanager.app.ui.theme.WalletDimens
+import com.cardsmanager.app.ui.theme.WalletSpacing
+import com.cardsmanager.app.ui.theme.rememberReduceMotion
 import kotlin.math.hypot
 
 @Composable
@@ -59,7 +63,7 @@ fun PinDots(count: Int, filled: Int, error: Boolean) {
                 "已输入 $filled 位，共 $count 位"
             }
         },
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+        horizontalArrangement = Arrangement.spacedBy(WalletSpacing.md)
     ) {
         repeat(count) { index ->
             val active = index < filled
@@ -71,13 +75,13 @@ fun PinDots(count: Int, filled: Int, error: Boolean) {
                         when {
                             error -> colors.danger
                             active -> colors.accent
-                            else -> colors.surfacePressed
+                            else -> colors.surface
                         }
                     )
                     .then(
                         if (!active && !error) Modifier.border(
-                            1.dp,
-                            colors.textSecondary.copy(alpha = 0.35f),
+                            WalletDimens.hairline,
+                            colors.textSecondary,
                             CircleShape
                         )
                         else Modifier
@@ -140,10 +144,12 @@ private fun PadKey(
     onClick: () -> Unit
 ) {
     val colors = LocalWalletColors.current
+    val reduceMotion = rememberReduceMotion()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    val focused by source.collectIsFocusedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.94f else 1f,
+        targetValue = if (pressed && enabled && !reduceMotion) 0.97f else 1f,
         animationSpec = spring(dampingRatio = 0.76f, stiffness = 760f),
         label = "pad-key"
     )
@@ -151,8 +157,9 @@ private fun PadKey(
         Modifier.size(72.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.45f }
             .clip(CircleShape)
-            .background(colors.surfaceHigh)
-            .border(1.dp, colors.divider, CircleShape)
+            .background(if (pressed || focused) colors.accentSoft else colors.surface)
+            .border(if (focused) 2.dp else WalletDimens.hairline,
+                if (focused) colors.accent else colors.divider, CircleShape)
             .clickable(
                 interactionSource = source,
                 indication = null,
@@ -308,9 +315,9 @@ fun PatternPad(
             val active = index in selected
             drawCircle(
                 color = when {
-                    error && active -> colors.danger.copy(alpha = 0.22f)
-                    active -> colors.accent.copy(alpha = 0.22f)
-                    else -> colors.surfaceHigh
+                    error && active -> colors.dangerSoft
+                    active -> colors.accentSoft
+                    else -> colors.surface
                 },
                 radius = dotRadius,
                 center = center
@@ -319,7 +326,7 @@ fun PatternPad(
                 color = if (error) colors.danger else colors.divider,
                 radius = dotRadius,
                 center = center,
-                style = Stroke(width = 1.5.dp.toPx())
+                style = Stroke(width = WalletDimens.hairline.toPx())
             )
             drawCircle(
                 color = if (error) colors.danger else colors.accent,

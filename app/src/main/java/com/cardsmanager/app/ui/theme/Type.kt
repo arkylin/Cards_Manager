@@ -12,8 +12,8 @@ val WalletTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = UiFont,
         fontWeight = FontWeight.Bold,
-        fontSize = 36.sp,
-        lineHeight = 44.sp,
+        fontSize = 34.sp,
+        lineHeight = 41.sp,
         letterSpacing = (-0.6).sp
     ),
     displayMedium = TextStyle(

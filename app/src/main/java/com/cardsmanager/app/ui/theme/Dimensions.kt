@@ -19,15 +19,16 @@ object WalletSpacing {
 object WalletRadius {
     val small = 10.dp
     val field = 14.dp
-    val group = 18.dp
+    val group = 14.dp
     val card = 20.dp
-    val glass = 22.dp
-    val toolbar = 24.dp
-    val dialog = 28.dp
+    val glass = 16.dp
+    val toolbar = 16.dp
+    val dialog = 16.dp
 }
 
 object WalletDimens {
-    val screenPadding = WalletSpacing.lg
+    val screenPadding = WalletSpacing.md
+    val titlePadding = WalletSpacing.lg
     val sectionSpacing = WalletSpacing.xxl
     val itemSpacing = WalletSpacing.sm
     val touchTarget = 48.dp
@@ -48,6 +49,9 @@ object WalletDimens {
     val primaryActionHeight = 54.dp
     val fieldHeight = 54.dp
     val dialogMaxWidth = 360.dp
+    val hairline = 0.5.dp
+    val controlElevation = 2.dp
+    val iconSize = 20.dp
 }
 
 object WalletShapes {

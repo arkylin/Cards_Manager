@@ -88,7 +88,7 @@ fun WalletCardFace(
                 scaleY = scale
             }
             .shadow(
-                elevation = 12.dp,
+                elevation = WalletDimens.controlElevation,
                 shape = shape,
                 clip = false,
                 ambientColor = Color.Black.copy(alpha = 0.22f),
@@ -97,14 +97,8 @@ fun WalletCardFace(
             .clip(shape)
             .background(Brush.linearGradient(palette.gradient))
             .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.24f),
-                        Color.White.copy(alpha = 0.05f),
-                        Color.Black.copy(alpha = 0.20f)
-                    )
-                ),
+                width = WalletDimens.hairline,
+                color = palette.border,
                 shape = shape
             )
             .clickable(
@@ -136,76 +130,97 @@ private fun CardFront(card: CardRecord, imageFile: (String?) -> File?) {
     val palette = card.theme.palette()
     Box(Modifier.fillMaxSize()) {
         CardBackground(card, imageFile)
-        Icon(
-            imageVector = card.category.icon,
-            contentDescription = null,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 4.dp)
-                .size(112.dp),
-            tint = palette.onCard.copy(alpha = 0.075f)
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 20.dp, top = 12.dp, end = 76.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = card.name,
-                color = palette.onCard,
-                style = MaterialTheme.typography.titleLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = card.category.label,
-                color = palette.onCardSecondary,
-                style = MaterialTheme.typography.labelSmall,
+        if (card.frontImage == null) {
+            Icon(
+                imageVector = card.category.icon,
+                contentDescription = null,
                 modifier = Modifier
-                    .background(Color.Black.copy(alpha = 0.24f), CircleShape)
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 12.dp, bottom = 4.dp)
+                    .size(112.dp),
+                tint = palette.onCard.copy(alpha = 0.075f)
             )
-        }
-        CardAvatar(
-            card = card,
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 16.dp)
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 20.dp, end = 78.dp, bottom = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            card.maskedNumber?.let { number ->
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 20.dp, top = 12.dp, end = 76.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
-                    text = number,
+                    text = card.name,
                     color = palette.onCard,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        letterSpacing = 1.4.sp,
-                        fontFeatureSettings = "tnum"
-                    )
-                )
-            }
-            card.validUntil?.takeIf { it.isNotBlank() }?.let { validUntil ->
-                Text(
-                    text = "有效期 $validUntil",
-                    color = palette.onCardSecondary,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.titleLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
-            if (card.maskedNumber == null && card.validUntil.isNullOrBlank()) {
                 Text(
-                    text = "轻点翻面查看条码",
+                    text = card.category.label,
                     color = palette.onCardSecondary,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier
+                        .background(palette.badgeFill, CircleShape)
+                        .border(WalletDimens.hairline, palette.border, CircleShape)
+                        .padding(horizontal = 9.dp, vertical = 3.dp)
                 )
             }
+            CardAvatar(
+                card = card,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 16.dp)
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 20.dp, end = 78.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                card.maskedNumber?.let { number ->
+                    Text(
+                        text = number,
+                        color = palette.onCard,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            letterSpacing = 1.4.sp,
+                            fontFeatureSettings = "tnum"
+                        )
+                    )
+                }
+                card.validUntil?.takeIf { it.isNotBlank() }?.let { validUntil ->
+                    Text(
+                        text = "有效期 $validUntil",
+                        color = palette.onCardSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (card.maskedNumber == null && card.validUntil.isNullOrBlank()) {
+                    Text(
+                        text = "轻点翻面查看条码",
+                        color = palette.onCardSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        } else {
+            Text(
+                text = "轻点翻面查看条码",
+                color = palette.onCard,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 14.dp, bottom = 12.dp)
+                    .background(
+                        if (palette.isLight) {
+                            Color.White.copy(alpha = 0.82f)
+                        } else {
+                            Color.Black.copy(alpha = 0.46f)
+                        },
+                        CircleShape
+                    )
+                    .border(WalletDimens.hairline, palette.border, CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            )
         }
     }
 }
@@ -217,8 +232,8 @@ private fun CardAvatar(card: CardRecord, modifier: Modifier = Modifier) {
         modifier = modifier
             .size(42.dp)
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.20f))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape),
+            .background(palette.avatarFill)
+            .border(WalletDimens.hairline, palette.border, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         val firstCharacter = card.name.takeIf { it.isNotBlank() }?.let {

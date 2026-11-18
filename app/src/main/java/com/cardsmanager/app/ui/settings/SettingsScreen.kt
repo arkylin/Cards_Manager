@@ -11,6 +11,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,12 +31,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Fingerprint
@@ -61,6 +66,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -79,6 +85,9 @@ import com.cardsmanager.app.settings.LockTimeout
 import com.cardsmanager.app.settings.SettingsStore
 import com.cardsmanager.app.settings.ThemeMode
 import com.cardsmanager.app.settings.ThemeStyle
+import com.cardsmanager.app.settings.LauncherIcon
+import com.cardsmanager.app.settings.LauncherIconController
+import com.cardsmanager.app.R
 import com.cardsmanager.app.ui.components.ChoiceChip
 import com.cardsmanager.app.ui.components.GroupedSurface
 import com.cardsmanager.app.ui.components.ListDivider
@@ -94,6 +103,9 @@ import com.cardsmanager.app.ui.lock.SecretSetupScreen
 import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletShapes
 import com.cardsmanager.app.ui.theme.WalletSpacing
+import com.cardsmanager.app.ui.theme.WalletDimens
+import com.cardsmanager.app.ui.theme.walletColors
+import com.cardsmanager.app.ui.theme.rememberReduceMotion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -162,6 +174,13 @@ fun SettingsScreen(
 
     fun toast(message: String) {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
+    fun selectStyle(style: ThemeStyle) {
+        settings.updateThemeStyle(style)
+        if (!LauncherIconController.apply(context, iconForStyle(style))) {
+            toast("图标设置保存失败")
+        }
     }
 
     fun resetImportDialog() {
@@ -348,15 +367,34 @@ fun SettingsScreen(
                         Text("风格", color = colors.textSecondary, style = MaterialTheme.typography.labelMedium)
                         SegmentedControl(
                             options = listOf(
-                                ThemeStyle.GLASS to "液态玻璃",
-                                ThemeStyle.MINIMAL to "中性",
+                                ThemeStyle.CLASSIC to "经典",
+                                ThemeStyle.MINIMAL to "极简",
                                 ThemeStyle.WARM to "暖调"
                             ),
                             selected = settings.themeStyle,
-                            onSelect = settings::updateThemeStyle
+                            onSelect = ::selectStyle
                         )
+                        ListDivider(startPadding = 0)
+                        Text("应用图标", color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
+                        Row(
+                            Modifier.fillMaxWidth().selectableGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(WalletSpacing.xs)
+                        ) {
+                            ThemeStyle.entries.forEach { style ->
+                                LauncherIconOption(
+                                    style = style,
+                                    selected = settings.themeStyle == style,
+                                    onClick = { selectStyle(style) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
                     }
                 }
+                Spacer(Modifier.height(WalletSpacing.xs))
+                Text("桌面图标会在退出应用后更新。", color = colors.textTertiary,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = WalletSpacing.xxs))
 
                 Spacer(Modifier.height(WalletSpacing.xl))
                 SectionHeader("安全")
@@ -431,7 +469,7 @@ fun SettingsScreen(
                         ListDivider(startPadding = 16)
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("自动锁定", color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 LockTimeout.entries.forEach { timeout ->
                                     ChoiceChip(
                                         label = timeout.label,
@@ -691,10 +729,11 @@ private fun SettingsActionRow(
 ) {
     val colors = LocalWalletColors.current
     val source = remember { MutableInteractionSource() }
+    val reduceMotion = rememberReduceMotion()
     val pressed by source.collectIsPressedAsState()
     val focused by source.collectIsFocusedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.99f else 1f,
+        targetValue = if (pressed && !reduceMotion) 0.99f else 1f,
         animationSpec = spring(dampingRatio = 0.82f, stiffness = 700f),
         label = "settings-action"
     )
@@ -738,10 +777,11 @@ private fun ActionPill(
 ) {
     val colors = LocalWalletColors.current
     val source = remember { MutableInteractionSource() }
+    val reduceMotion = rememberReduceMotion()
     val pressed by source.collectIsPressedAsState()
     val focused by source.collectIsFocusedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.97f else 1f,
+        targetValue = if (pressed && !reduceMotion) 0.97f else 1f,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 700f),
         label = "settings-pill"
     )
@@ -752,16 +792,15 @@ private fun ActionPill(
     }
     Box(
         modifier = Modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = WalletDimens.touchTarget)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
             .background(if (prominent) colors.accentSoft else colors.fieldFill)
             .border(
-                if (focused) 2.dp else 1.dp,
+                if (focused) 2.dp else 0.dp,
                 when {
                     focused -> colors.accent
-                    prominent -> colors.accent.copy(alpha = 0.30f)
-                    else -> colors.divider
+                    else -> Color.Transparent
                 },
                 CircleShape
             )
@@ -777,6 +816,56 @@ private fun ActionPill(
         contentAlignment = Alignment.Center
     ) {
         Text(text, color = tint, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+private fun iconForStyle(style: ThemeStyle): LauncherIcon = when (style) {
+    ThemeStyle.CLASSIC -> LauncherIcon.CLASSIC
+    ThemeStyle.MINIMAL -> LauncherIcon.MINIMAL
+    ThemeStyle.WARM -> LauncherIcon.WARM
+}
+
+@Composable
+private fun LauncherIconOption(
+    style: ThemeStyle,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalWalletColors.current
+    val styleColors = walletColors(colors.dark, style)
+    val label = when (style) {
+        ThemeStyle.CLASSIC -> "经典"
+        ThemeStyle.MINIMAL -> "极简"
+        ThemeStyle.WARM -> "暖调"
+    }
+    val foreground = when (style) {
+        ThemeStyle.CLASSIC -> R.drawable.ic_launcher_classic_foreground
+        ThemeStyle.MINIMAL -> R.drawable.ic_launcher_minimal_foreground
+        ThemeStyle.WARM -> R.drawable.ic_launcher_warm_foreground
+    }
+    Column(
+        modifier.clip(WalletShapes.field)
+            .background(if (selected) colors.accentSoft else colors.surface)
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = WalletSpacing.sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(WalletSpacing.xs)
+    ) {
+        Image(
+            painterResource(foreground), contentDescription = null,
+            modifier = Modifier.size(WalletDimens.toolbarHeight)
+                .background(styleColors.fieldFill, WalletShapes.field)
+        )
+        Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(WalletSpacing.xxs)) {
+            Text(label, color = if (selected) colors.accent else colors.textPrimary,
+                style = MaterialTheme.typography.labelMedium)
+            Box(Modifier.size(WalletSpacing.md)) {
+                if (selected) Icon(Icons.Rounded.Check, null, tint = colors.accent,
+                    modifier = Modifier.fillMaxSize())
+            }
+        }
     }
 }
 
