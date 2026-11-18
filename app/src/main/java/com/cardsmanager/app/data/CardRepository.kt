@@ -25,6 +25,22 @@ class CardRepository(
     private val appContext = context.applicationContext
     private val paths = StoragePaths(appContext)
     private val images = ImageStore(paths, appContext.contentResolver, crypto)
+    private val backupImporter = WalletBackupImporter(appContext.contentResolver, paths, crypto)
+
+    suspend fun isEncryptedBackup(uri: Uri): Boolean = backupImporter.isEncrypted(uri)
+
+    suspend fun importBackup(
+        uri: Uri,
+        password: CharArray?,
+        mode: BackupImportMode,
+        existing: List<CardRecord>
+    ): BackupImportOutcome = backupImporter.import(
+        uri = uri,
+        password = password,
+        mode = mode,
+        existing = existing,
+        persist = { cards -> save(cards) }
+    )
 
     suspend fun load(): WalletLoadResult = withContext(Dispatchers.IO) {
         paths.ensureDirectories()

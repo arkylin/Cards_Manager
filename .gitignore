@@ -2,6 +2,8 @@
 .gradle/
 .kotlin/
 .omo/
+.omc/
+.omx/
 local.properties
 .idea/
 .DS_Store

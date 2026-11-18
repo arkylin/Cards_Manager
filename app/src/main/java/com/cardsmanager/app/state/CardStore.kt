@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.cardsmanager.app.data.BackupImportMode
+import com.cardsmanager.app.data.BackupImportOutcome
 import com.cardsmanager.app.data.CardRepository
 import com.cardsmanager.app.model.CardDraft
 import com.cardsmanager.app.model.CardRecord
@@ -94,6 +96,25 @@ class CardStore(private val repository: CardRepository) {
 
     suspend fun importImage(uri: Uri, cardId: String, slot: ImageSlot): String? =
         repository.importImage(uri, cardId, slot)
+
+    suspend fun isEncryptedBackup(uri: Uri): Boolean = repository.isEncryptedBackup(uri)
+
+    suspend fun importBackup(
+        uri: Uri,
+        password: CharArray?,
+        mode: BackupImportMode
+    ): BackupImportOutcome = try {
+        val outcome = repository.importBackup(uri, password, mode, _cards.toList())
+        if (outcome is BackupImportOutcome.Success) {
+            _cards.clear()
+            _cards.addAll(outcome.cards)
+            loadWarning = null
+            error = null
+        }
+        outcome
+    } catch (t: Throwable) {
+        BackupImportOutcome.Failed(t.message ?: "导入失败，请重试")
+    }
 
     suspend fun importCaptured(file: File, cardId: String, slot: ImageSlot): String? =
         repository.importCaptured(file, cardId, slot)

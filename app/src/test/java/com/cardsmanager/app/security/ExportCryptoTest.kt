@@ -3,6 +3,7 @@ package com.cardsmanager.app.security
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExportCryptoTest {
@@ -36,5 +37,16 @@ class ExportCryptoTest {
             20_000
         )
         assertNull(ExportCrypto.decrypt(encrypted.copyOf(16), "secret123".toCharArray()))
+    }
+
+    @Test
+    fun detectsEncryptedContainerMagic() {
+        val encrypted = ExportCrypto.encrypt(
+            "payload".toByteArray(),
+            "secret123".toCharArray(),
+            20_000
+        )
+        assertTrue(ExportCrypto.isEncrypted(encrypted))
+        assertFalse(ExportCrypto.isEncrypted("PK\u0003\u0004".toByteArray(Charsets.ISO_8859_1)))
     }
 }

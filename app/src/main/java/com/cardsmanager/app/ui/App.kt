@@ -444,6 +444,8 @@ private fun WalletSession(
                 crypto = crypto,
                 exporter = exporter,
                 cards = store.cards,
+                onInspectBackup = { uri -> store.isEncryptedBackup(uri) },
+                onImportBackup = { uri, password, mode -> store.importBackup(uri, password, mode) },
                 onBack = { handleBack() },
                 onLockChanged = onSettingsChanged
             )

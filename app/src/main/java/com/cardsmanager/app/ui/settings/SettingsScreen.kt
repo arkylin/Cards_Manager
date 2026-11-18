@@ -4,7 +4,10 @@ package com.cardsmanager.app.ui.settings
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -33,6 +36,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
@@ -63,9 +67,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.cardsmanager.app.data.BackupImportMode
+import com.cardsmanager.app.data.BackupImportOutcome
 import com.cardsmanager.app.data.WalletExporter
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.security.BiometricHelper
+import com.cardsmanager.app.security.AppLockGate
 import com.cardsmanager.app.security.CryptoManager
 import com.cardsmanager.app.security.LockType
 import com.cardsmanager.app.settings.LockTimeout
@@ -97,6 +104,8 @@ fun SettingsScreen(
     crypto: CryptoManager,
     exporter: WalletExporter,
     cards: List<CardRecord>,
+    onInspectBackup: suspend (Uri) -> Boolean,
+    onImportBackup: suspend (Uri, CharArray?, BackupImportMode) -> BackupImportOutcome,
     onBack: () -> Unit,
     onLockChanged: () -> Unit
 ) {
@@ -113,6 +122,14 @@ fun SettingsScreen(
     var passwordConfirm by remember { mutableStateOf("") }
     var exporting by remember { mutableStateOf(false) }
     var pendingPassword by remember { mutableStateOf<CharArray?>(null) }
+    var importUri by remember { mutableStateOf<Uri?>(null) }
+    var importEncrypted by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var importPassword by remember { mutableStateOf("") }
+    var importMode by remember { mutableStateOf(BackupImportMode.MERGE) }
+    var importError by remember { mutableStateOf<String?>(null) }
+    var importing by remember { mutableStateOf(false) }
+    var inspectingImport by remember { mutableStateOf(false) }
     val settingsScrollState = rememberScrollState()
     val density = LocalDensity.current
     val toolbarTitle by remember(settingsScrollState, density) {
@@ -145,6 +162,97 @@ fun SettingsScreen(
 
     fun toast(message: String) {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
+    fun resetImportDialog() {
+        importUri = null
+        importEncrypted = false
+        importPassword = ""
+        importMode = BackupImportMode.MERGE
+        importError = null
+        showImportDialog = false
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            AppLockGate.suppressAutoLockUntil = System.currentTimeMillis() + 10 * 60 * 1000L
+            AppLockGate.lastStoppedAt = 0
+            scope.launch {
+                inspectingImport = true
+                val encrypted = try {
+                    onInspectBackup(uri)
+                } catch (_: Throwable) {
+                    false
+                }
+                inspectingImport = false
+                importUri = uri
+                importEncrypted = encrypted
+                importPassword = ""
+                importMode = BackupImportMode.MERGE
+                importError = null
+                showImportDialog = true
+            }
+        }
+    }
+
+    fun openImportPicker() {
+        AppLockGate.suppressAutoLockUntil = System.currentTimeMillis() + 10 * 60 * 1000L
+        importLauncher.launch(arrayOf("*/*"))
+    }
+
+    fun startImport() {
+        val uri = importUri ?: return
+        if (importing) return
+        scope.launch {
+            importing = true
+            importError = null
+            val outcome = try {
+                onImportBackup(
+                    uri,
+                    if (importEncrypted) importPassword.toCharArray() else null,
+                    importMode
+                )
+            } catch (t: Throwable) {
+                BackupImportOutcome.Failed(t.message ?: "导入失败，请重试")
+            }
+            importing = false
+            when (outcome) {
+                is BackupImportOutcome.Success -> {
+                    val summary = outcome.summary
+                    val message = buildString {
+                        append("导入完成：")
+                        if (importMode == BackupImportMode.REPLACE) {
+                            append("恢复 ${summary.added} 张卡片")
+                        } else {
+                            append("新增 ${summary.added} 张、更新 ${summary.updated} 张")
+                        }
+                        append("，图片 ${summary.images} 张")
+                        if (summary.missingImages > 0) {
+                            append("，${summary.missingImages} 张缺失")
+                        }
+                        if (summary.skipped > 0) {
+                            append("，跳过 ${summary.skipped} 条")
+                        }
+                    }
+                    resetImportDialog()
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                }
+
+                BackupImportOutcome.PasswordRequired -> {
+                    importEncrypted = true
+                    importError = "此备份需要密码"
+                }
+
+                BackupImportOutcome.WrongPassword -> {
+                    importPassword = ""
+                    importError = "密码错误，或备份文件已损坏"
+                }
+
+                is BackupImportOutcome.Failed -> {
+                    importError = outcome.message
+                }
+            }
+        }
     }
 
     fun startPlainExport() {
@@ -342,9 +450,16 @@ fun SettingsScreen(
                 }
 
                 Spacer(Modifier.height(WalletSpacing.xl))
-                SectionHeader("数据", supporting = "导出会解密卡面照片，请妥善保管导出文件。")
+                SectionHeader("数据", supporting = "支持明文或加密 ZIP 备份；导入前请确认文件来源可信。")
                 GroupedSurface(Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth()) {
+                        SettingsActionRow(
+                            icon = Icons.Rounded.FileUpload,
+                            title = "从 ZIP 导入",
+                            subtitle = "恢复卡片和图片，可合并或替换",
+                            onClick = { openImportPicker() }
+                        )
+                        ListDivider(startPadding = 16)
                         SettingsActionRow(
                             icon = Icons.Rounded.FileDownload,
                             title = "导出明文 ZIP",
@@ -358,6 +473,21 @@ fun SettingsScreen(
                             subtitle = "使用单独设置的密码保护备份",
                             onClick = { showPasswordDialog = true }
                         )
+                        if (importing || inspectingImport) {
+                            ListDivider(startPadding = 16)
+                            Row(
+                                Modifier.fillMaxWidth().padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(Modifier.size(18.dp), color = colors.accent, strokeWidth = 2.dp)
+                                Text(
+                                    if (inspectingImport) "正在检查备份文件…" else "正在恢复备份…",
+                                    color = colors.textSecondary,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
                         if (exporting) {
                             ListDivider(startPadding = 16)
                             Row(
@@ -461,6 +591,74 @@ fun SettingsScreen(
             onDismiss = { showPlainWarning = false },
             destructive = true
         )
+    }
+
+    if (showImportDialog) {
+        WalletDialog(
+            title = "导入备份",
+            message = if (importEncrypted) {
+                "此备份已加密。请输入导出时设置的密码，并选择恢复方式。"
+            } else {
+                "选择如何恢复备份中的卡片和图片。"
+            },
+            confirmText = if (importing) "正在导入…" else "导入",
+            confirmEnabled = !importing && (!importEncrypted || importPassword.isNotEmpty()),
+            destructive = importMode == BackupImportMode.REPLACE,
+            onConfirm = { startImport() },
+            onDismiss = { if (!importing) resetImportDialog() }
+        ) {
+            Text("恢复方式", color = colors.textSecondary, style = MaterialTheme.typography.labelMedium)
+            SegmentedControl(
+                options = listOf(
+                    BackupImportMode.MERGE to "合并",
+                    BackupImportMode.REPLACE to "替换"
+                ),
+                selected = importMode,
+                enabled = !importing,
+                onSelect = { mode ->
+                    importMode = mode
+                    importError = null
+                }
+            )
+            Text(
+                if (importMode == BackupImportMode.MERGE) {
+                    "保留现有卡片；同一 ID 的卡片会使用备份内容更新。"
+                } else {
+                    "当前卡包会被备份内容替换，此操作不可撤销。"
+                },
+                color = if (importMode == BackupImportMode.REPLACE) colors.danger else colors.textSecondary,
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (importEncrypted) {
+                WalletTextField(
+                    label = "备份密码",
+                    value = importPassword,
+                    placeholder = "输入加密导出时设置的密码",
+                    onValueChange = {
+                        importPassword = it.take(128)
+                        importError = null
+                    },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                )
+            }
+            if (!importError.isNullOrBlank()) {
+                Text(
+                    importError.orEmpty(),
+                    color = colors.danger,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            if (importing) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(Modifier.size(18.dp), color = colors.accent, strokeWidth = 2.dp)
+                    Text("正在恢复卡片和图片…", color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
     }
 }
 

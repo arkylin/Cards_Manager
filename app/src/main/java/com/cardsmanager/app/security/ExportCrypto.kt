@@ -15,6 +15,12 @@ object ExportCrypto {
     private const val IV_SIZE = 12
     private const val TAG_BITS = 128
 
+    fun isEncrypted(blob: ByteArray): Boolean =
+        blob.size >= MAGIC.length &&
+            (0 until MAGIC.length).all { index ->
+                blob[index] == MAGIC[index].code.toByte()
+            }
+
     fun encrypt(zipBytes: ByteArray, password: CharArray, iterations: Int = 200_000): ByteArray {
         val salt = ByteArray(SALT_SIZE).also { SecureRandom().nextBytes(it) }
         return try {
