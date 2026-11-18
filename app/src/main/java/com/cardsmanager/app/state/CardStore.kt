@@ -117,7 +117,7 @@ class CardStore(private val repository: CardRepository) {
     }
 
     suspend fun importCaptured(file: File, cardId: String, slot: ImageSlot): String? =
-        repository.importCaptured(file, cardId, slot)
+        repository.importCapturedOriginal(file, cardId, slot)
 
     fun imageFile(name: String?): File? = repository.imageFile(name)
 

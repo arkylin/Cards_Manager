@@ -181,8 +181,11 @@ class CardRepository(
     suspend fun importImage(uri: Uri, cardId: String, slot: ImageSlot): String? =
         images.import(uri, cardId, slot)
 
+    suspend fun importCapturedOriginal(file: File, cardId: String, slot: ImageSlot): String? =
+        images.importCapturedOriginal(file, cardId, slot)
+
     suspend fun importCaptured(file: File, cardId: String, slot: ImageSlot): String? =
-        images.import(file, cardId, slot)
+        importCapturedOriginal(file, cardId, slot)
 
     fun imageFile(name: String?): File? = name?.let { paths.imageFile(it) }
 

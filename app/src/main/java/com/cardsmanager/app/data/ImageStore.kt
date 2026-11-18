@@ -49,6 +49,35 @@ class ImageStore(
             }
         }
 
+    /**
+     * Stores a camera capture verbatim (no crop, no re-encode) as the card's
+     * full-resolution original. Captures above [MAX_ORIGINAL_BYTES] are rejected
+     * instead of being silently shrunk to fit the backup size guard.
+     */
+    suspend fun importCapturedOriginal(file: File, cardId: String, slot: ImageSlot): String? =
+        withContext(Dispatchers.IO) {
+            paths.ensureDirectories()
+            try {
+                preserveOriginal(file, cardId, slot)
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+    private fun preserveOriginal(source: File, cardId: String, slot: ImageSlot): String? {
+        if (!source.isFile) return null
+        val bytes = source.readBytes()
+        if (bytes.isEmpty() || bytes.size > MAX_ORIGINAL_BYTES) return null
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        val filename = "$cardId-${slot.name.lowercase()}-${System.currentTimeMillis()}.jpg"
+        val encrypted = crypto.encrypt(bytes) ?: return null
+        return if (writeAtomically(paths.imageFile(filename), encrypted)) filename else null
+    }
+
     private fun normalize(source: File, cardId: String, slot: ImageSlot): String? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(source.absolutePath, bounds)
@@ -145,7 +174,7 @@ class ImageStore(
     fun load(file: File?, maxEdge: Int): Bitmap? {
         if (file == null || !file.exists()) return null
         val bytes = decryptBytes(file) ?: return null
-        return decodeSampled(bytes, maxEdge)
+        return UprightImageDecoder.decode(bytes, maxEdge)
     }
 
     private fun decryptBytes(file: File): ByteArray? = try {
@@ -158,16 +187,6 @@ class ImageStore(
         null
     }
 
-    private fun decodeSampled(bytes: ByteArray, maxEdge: Int): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        val options = BitmapFactory.Options().apply {
-            inSampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight, maxEdge)
-        }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-    }
-
     fun delete(name: String?) {
         if (name.isNullOrBlank()) return
         paths.imageFile(name).delete()
@@ -176,5 +195,6 @@ class ImageStore(
     companion object {
         private const val MAX_EDGE = 2048
         private const val JPEG_QUALITY = 88
+        const val MAX_ORIGINAL_BYTES = 24L * 1024 * 1024
     }
 }

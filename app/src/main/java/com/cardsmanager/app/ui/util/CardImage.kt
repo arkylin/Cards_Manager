@@ -1,7 +1,6 @@
 package com.cardsmanager.app.ui.util
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,15 +10,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.cardsmanager.app.data.StoragePaths
+import com.cardsmanager.app.data.UprightImageDecoder
+import com.cardsmanager.app.model.CropQuad
+import com.cardsmanager.app.scan.PerspectiveCropper
 import com.cardsmanager.app.security.WalletSecurity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-fun decodeCardBitmap(path: String, maxEdge: Int = 1080): Bitmap? =
-    decodeCardBitmap(File(path), maxEdge)
+fun decodeCardBitmap(
+    path: String,
+    maxEdge: Int = 1080,
+    crop: CropQuad? = null
+): Bitmap? = decodeCardBitmap(File(path), maxEdge, crop)
 
-fun decodeCardBitmap(file: File?, maxEdge: Int = 1080): Bitmap? {
+fun decodeCardBitmap(
+    file: File?,
+    maxEdge: Int = 1080,
+    crop: CropQuad? = null
+): Bitmap? {
     if (file == null || !file.exists()) return null
     val bytes = try {
         if (file.name.endsWith(StoragePaths.ENCRYPTED_SUFFIX)) {
@@ -30,32 +39,26 @@ fun decodeCardBitmap(file: File?, maxEdge: Int = 1080): Bitmap? {
     } catch (_: Throwable) {
         null
     } ?: return null
-    return try {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sample = 1
-        while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > maxEdge) {
-            sample *= 2
-        }
-        BitmapFactory.decodeByteArray(
-            bytes,
-            0,
-            bytes.size,
-            BitmapFactory.Options().apply { inSampleSize = sample }
-        )
-    } catch (_: Throwable) {
-        null
-    }
+
+    val upright = UprightImageDecoder.decode(bytes, maxEdge) ?: return null
+    if (crop == null) return upright
+
+    val cropped = PerspectiveCropper.crop(upright, crop, maxEdge) ?: return upright
+    if (cropped !== upright && !upright.isRecycled) upright.recycle()
+    return cropped
 }
 
 @Composable
-fun rememberCardImage(file: File?, maxEdge: Int = 1080): ImageBitmap? {
+fun rememberCardImage(
+    file: File?,
+    maxEdge: Int = 1080,
+    crop: CropQuad? = null
+): ImageBitmap? {
     val path = file?.absolutePath
-    var image by remember(path, maxEdge) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(path, maxEdge) {
+    var image by remember(path, maxEdge, crop) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(path, maxEdge, crop) {
         val bitmap = withContext(Dispatchers.IO) {
-            decodeCardBitmap(file, maxEdge)?.asImageBitmap()
+            decodeCardBitmap(file, maxEdge, crop)?.asImageBitmap()
         }
         image = bitmap
     }

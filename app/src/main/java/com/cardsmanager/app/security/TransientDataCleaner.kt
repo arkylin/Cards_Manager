@@ -13,6 +13,7 @@ object TransientDataCleaner {
                     entry.listFiles()?.forEach { it.delete() }
 
                 entry.name.startsWith("capture-") -> entry.delete()
+                entry.name.startsWith("ocr-") -> entry.delete()
                 entry.name.startsWith("wallet-export-") -> entry.delete()
             }
         }
