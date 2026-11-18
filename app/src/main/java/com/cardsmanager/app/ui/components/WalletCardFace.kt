@@ -21,12 +21,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -203,6 +207,43 @@ private fun CardFront(card: CardRecord, imageFile: (String?) -> File?) {
                 }
             }
         } else {
+            var showViewer by remember(card.id) { mutableStateOf(false) }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 10.dp, end = 10.dp)
+                    .size(48.dp)
+                    .testTag("card_view_image")
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = "查看大图",
+                        onClick = { showViewer = true }
+                    )
+                    .semantics { contentDescription = "查看大图" },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .background(
+                            if (palette.isLight) {
+                                Color.White.copy(alpha = 0.84f)
+                            } else {
+                                Color.Black.copy(alpha = 0.46f)
+                            },
+                            CircleShape
+                        )
+                        .border(WalletDimens.hairline, palette.border, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.ZoomIn,
+                        contentDescription = null,
+                        tint = palette.onCard,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
             Text(
                 text = "轻点翻面查看条码",
                 color = palette.onCard,
@@ -221,6 +262,13 @@ private fun CardFront(card: CardRecord, imageFile: (String?) -> File?) {
                     .border(WalletDimens.hairline, palette.border, CircleShape)
                     .padding(horizontal = 10.dp, vertical = 5.dp)
             )
+            if (showViewer) {
+                CardImageViewer(
+                    card = card,
+                    imageFile = imageFile,
+                    onDismiss = { showViewer = false }
+                )
+            }
         }
     }
 }

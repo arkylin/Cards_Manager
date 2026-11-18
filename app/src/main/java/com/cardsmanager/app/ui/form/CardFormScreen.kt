@@ -520,7 +520,7 @@ private fun ThemeSwatch(
 @Composable
 private fun FormCardPreview(draft: CardDraft, imageFile: (String?) -> File?) {
     val palette = draft.theme.palette()
-    val image = rememberCardImage(imageFile(draft.frontImage), 720, draft.frontCrop)
+    val image = rememberCardImage(imageFile(draft.frontImage), 1600, draft.frontCrop)
     val shape = WalletShapes.card
     Box(
         modifier = Modifier

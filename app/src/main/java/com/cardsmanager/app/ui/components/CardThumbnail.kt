@@ -68,7 +68,7 @@ internal fun BoxScope.CardBackground(card: CardRecord, imageFile: (String?) -> F
     val palette = card.theme.palette()
     val image = rememberCardImage(
         imageFile(card.frontImage),
-        maxEdge = 720,
+        maxEdge = 1600,
         crop = card.frontCrop
     )
     Box(
