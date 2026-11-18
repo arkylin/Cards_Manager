@@ -136,11 +136,12 @@ jobs:
           body: |
             卡包 ${{ steps.version.outputs.version }}（versionCode ${{ steps.version.outputs.code }}）
 
-            - iOS 27 风格手风琴卡包与 Poster 卡面
-            - 拍照 / 相册导入与 Code 128 / QR 条码
-            - 明文 / 加密 ZIP 备份导入、合并与整包恢复
-            - AES-256-GCM 本地加密与 PIN / 密码 / 手势 / 指纹锁
-            - 明暗主题与玻璃 / 极简 / 暖阳风格
+            - 经典 iOS 分组界面，默认浅色与瓷白卡面
+            - 拍照 / 相册导入：卡片边框检测、四点透视裁切、原图与坐标保存
+            - 内置中文离线 OCR：识别卡号、有效期与名称候选
+            - Code 128 / QR 条码，明文 / 加密 ZIP 备份导入、合并与整包恢复
+            - AES-256-GCM 本地加密；PIN / 密码 / 手势 / 指纹（指纹优先自动提示）
+            - 经典 / 极简 / 暖调风格，桌面图标随风格切换
             - 无网络权限
 
             下载 APK 后请核对 SHA256SUMS.txt。
