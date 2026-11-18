@@ -6,6 +6,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,12 +43,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -64,6 +72,7 @@ import com.cardsmanager.app.ui.util.decodeCardBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -88,10 +97,14 @@ fun CropReviewScreen(
     var detectRequest by remember(file) {
         mutableIntStateOf(if (initialQuad == null || !initialQuad.isValid()) 1 else 0)
     }
+    var zoom by remember(file) { mutableFloatStateOf(1f) }
+    var pan by remember(file) { mutableStateOf(Offset.Zero) }
+    val zoomState = rememberUpdatedState(zoom)
+    val panState = rememberUpdatedState(pan)
 
     LaunchedEffect(file) {
         val loaded = withContext(Dispatchers.IO) {
-            decodeCardBitmap(file, 1600)
+            decodeCardBitmap(file, 2400)
         }
         if (loaded == null) {
             status = "无法读取图片"
@@ -102,7 +115,7 @@ fun CropReviewScreen(
         if (initialQuad != null && initialQuad.isValid()) {
             quad = initialQuad
             detecting = false
-            status = "拖动四角可微调裁切范围"
+            status = "双指缩放 · 拖动四角微调裁切范围"
         }
     }
 
@@ -116,9 +129,9 @@ fun CropReviewScreen(
         }
         quad = detected?.quad ?: guideQuad()
         status = if (detected != null) {
-            "已识别卡片边缘，可拖动四角微调"
+            "已识别卡片边缘，双指缩放并拖动四角微调"
         } else {
-            "未识别到卡片边缘，请手动拖动四角"
+            "未识别到卡片边缘，双指缩放后手动拖动四角"
         }
         detecting = false
         detectRequest = 0
@@ -142,6 +155,7 @@ fun CropReviewScreen(
                 .fillMaxSize()
                 .padding(top = 68.dp, bottom = 104.dp)
                 .padding(horizontal = 12.dp)
+                .clipToBounds()
         ) {
             if (current == null) {
                 CircularProgressIndicator(
@@ -161,12 +175,68 @@ fun CropReviewScreen(
                 val left = (containerWidth - displayWidth) / 2f
                 val top = (containerHeight - displayHeight) / 2f
                 val imageQuad = quad
+                val cropTransform = CropViewTransform(
+                    zoom = zoom,
+                    pan = pan,
+                    containerWidth = containerWidth,
+                    containerHeight = containerHeight
+                )
 
                 Image(
                     bitmap = current.asImageBitmap(),
                     contentDescription = "待裁切的卡片原图",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(
+                            displayWidth,
+                            displayHeight,
+                            containerWidth,
+                            containerHeight
+                        ) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                do {
+                                    val event = awaitPointerEvent()
+                                    if (event.changes.count { it.pressed } >= 2) {
+                                        val zoomChange = event.calculateZoom()
+                                        val panChange = event.calculatePan()
+                                        if (zoomChange != 1f || panChange != Offset.Zero) {
+                                            val currentZoom = zoomState.value
+                                            val currentPan = panState.value
+                                            val nextZoom = (currentZoom * zoomChange)
+                                                .coerceIn(1f, 6f)
+                                            val maxX = max(
+                                                0f,
+                                                (displayWidth * nextZoom - containerWidth) / 2f
+                                            )
+                                            val maxY = max(
+                                                0f,
+                                                (displayHeight * nextZoom - containerHeight) / 2f
+                                            )
+                                            val nextPan = Offset(
+                                                (currentPan.x + panChange.x)
+                                                    .coerceIn(-maxX, maxX),
+                                                (currentPan.y + panChange.y)
+                                                    .coerceIn(-maxY, maxY)
+                                            )
+                                            zoom = nextZoom
+                                            pan = nextPan
+                                            event.changes.forEach {
+                                                if (it.pressed) it.consume()
+                                            }
+                                        }
+                                    }
+                                } while (event.changes.any { it.pressed })
+                            }
+                        }
+                        .graphicsLayer {
+                            scaleX = zoom
+                            scaleY = zoom
+                            translationX = pan.x
+                            translationY = pan.y
+                        },
+                    contentScale = ContentScale.Fit,
+                    filterQuality = FilterQuality.High
                 )
 
                 if (imageQuad != null) {
@@ -175,15 +245,20 @@ fun CropReviewScreen(
                         left = left,
                         top = top,
                         displayWidth = displayWidth,
-                        displayHeight = displayHeight
+                        displayHeight = displayHeight,
+                        transform = cropTransform
                     )
                     imageQuad.points.forEachIndexed { index, point ->
+                        val viewPoint = cropTransform.toView(
+                            left + point.x * displayWidth,
+                            top + point.y * displayHeight
+                        )
                         CropHandle(
                             index = index,
-                            x = left + point.x * displayWidth,
-                            y = top + point.y * displayHeight,
-                            displayWidth = displayWidth,
-                            displayHeight = displayHeight,
+                            x = viewPoint.x,
+                            y = viewPoint.y,
+                            displayWidth = displayWidth * zoom,
+                            displayHeight = displayHeight * zoom,
                             quad = imageQuad,
                             onQuadChange = { quad = it }
                         )
@@ -220,6 +295,21 @@ fun CropReviewScreen(
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(Modifier.weight(1f))
+            if (zoom > 1f) {
+                Text(
+                    "复位",
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .testTag("crop_reset_zoom")
+                        .clickable {
+                            zoom = 1f
+                            pan = Offset.Zero
+                        }
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                )
+            }
             Text(
                 if (detecting) "识别中…" else "自动",
                 color = CropAccent,
@@ -274,24 +364,46 @@ fun CropReviewScreen(
 
 }
 
+private data class CropViewTransform(
+    val zoom: Float,
+    val pan: Offset,
+    val containerWidth: Float,
+    val containerHeight: Float
+) {
+    fun toView(x: Float, y: Float): Offset {
+        val centerX = containerWidth / 2f
+        val centerY = containerHeight / 2f
+        return Offset(
+            centerX + (x - centerX) * zoom + pan.x,
+            centerY + (y - centerY) * zoom + pan.y
+        )
+    }
+}
+
 @Composable
 private fun CropOverlay(
     quad: CropQuad,
     left: Float,
     top: Float,
     displayWidth: Float,
-    displayHeight: Float
+    displayHeight: Float,
+    transform: CropViewTransform
 ) {
-    val points = quad.points
+    val points = quad.points.map {
+        transform.toView(
+            left + it.x * displayWidth,
+            top + it.y * displayHeight
+        )
+    }
     Canvas(Modifier.fillMaxSize()) {
         val outer = Path().apply {
             addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
         }
         val inner = Path().apply {
-            moveTo(left + points[0].x * displayWidth, top + points[0].y * displayHeight)
-            lineTo(left + points[1].x * displayWidth, top + points[1].y * displayHeight)
-            lineTo(left + points[2].x * displayWidth, top + points[2].y * displayHeight)
-            lineTo(left + points[3].x * displayWidth, top + points[3].y * displayHeight)
+            moveTo(points[0].x, points[0].y)
+            lineTo(points[1].x, points[1].y)
+            lineTo(points[2].x, points[2].y)
+            lineTo(points[3].x, points[3].y)
             close()
         }
         val outside = Path()
@@ -300,14 +412,14 @@ private fun CropOverlay(
         drawPath(inner, CropAccent, style = Stroke(width = 2.dp.toPx()))
         drawLine(
             color = Color.White.copy(alpha = 0.18f),
-            start = Offset(left + points[0].x * displayWidth, top + points[0].y * displayHeight),
-            end = Offset(left + points[2].x * displayWidth, top + points[2].y * displayHeight),
+            start = points[0],
+            end = points[2],
             strokeWidth = 1.dp.toPx()
         )
         drawLine(
             color = Color.White.copy(alpha = 0.18f),
-            start = Offset(left + points[1].x * displayWidth, top + points[1].y * displayHeight),
-            end = Offset(left + points[3].x * displayWidth, top + points[3].y * displayHeight),
+            start = points[1],
+            end = points[3],
             strokeWidth = 1.dp.toPx()
         )
     }

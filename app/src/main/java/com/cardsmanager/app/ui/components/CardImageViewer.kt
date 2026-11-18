@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -48,22 +49,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.cardsmanager.app.model.CardRecord
+import com.cardsmanager.app.model.CropQuad
 import com.cardsmanager.app.ui.util.rememberCardImage
 import java.io.File
 
 @Composable
 fun CardImageViewer(
-    card: CardRecord,
-    imageFile: (String?) -> File?,
+    title: String,
+    file: File?,
+    crop: CropQuad?,
     onDismiss: () -> Unit
 ) {
-    val hasCrop = card.frontCrop != null
-    var showOriginal by remember(card.id) { mutableStateOf(false) }
+    val hasCrop = crop != null
+    var showOriginal by remember(file?.absolutePath) { mutableStateOf(false) }
     val image = rememberCardImage(
-        imageFile(card.frontImage),
+        file,
         maxEdge = 2048,
-        crop = if (showOriginal) null else card.frontCrop
+        crop = if (showOriginal) null else crop
     )
     var scale by remember(showOriginal) { mutableFloatStateOf(1f) }
     var offset by remember(showOriginal) { mutableStateOf(Offset.Zero) }
@@ -117,7 +119,8 @@ fun CardImageViewer(
                                 translationY = offset.y
                             }
                             .testTag("card_viewer_image"),
-                        contentScale = ContentScale.Fit
+                        contentScale = ContentScale.Fit,
+                        filterQuality = FilterQuality.High
                     )
                 } else {
                     CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
@@ -155,7 +158,7 @@ fun CardImageViewer(
                 Spacer(Modifier.width(4.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = card.name,
+                        text = title,
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,

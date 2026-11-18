@@ -83,8 +83,10 @@ object UprightImageDecoder {
     }
 
     private fun sampleSize(width: Int, height: Int, maxEdge: Int): Int {
+        val target = maxEdge.coerceAtLeast(1)
+        val minimum = (target * 3 / 4).coerceAtLeast(1)
         var sample = 1
-        while (maxOf(width / sample, height / sample) > maxEdge) {
+        while (maxOf(width / (sample * 2), height / (sample * 2)) >= minimum) {
             sample *= 2
         }
         return sample

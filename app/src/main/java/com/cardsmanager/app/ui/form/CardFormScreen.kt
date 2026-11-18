@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -46,12 +49,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.ContentScale
@@ -68,6 +74,7 @@ import com.cardsmanager.app.model.CardCategory
 import com.cardsmanager.app.model.CardDraft
 import com.cardsmanager.app.model.CardTheme
 import com.cardsmanager.app.model.ImageSlot
+import com.cardsmanager.app.ui.components.CardImageViewer
 import com.cardsmanager.app.ui.components.ChoiceChip
 import com.cardsmanager.app.ui.components.GroupedSurface
 import com.cardsmanager.app.ui.components.ListDivider
@@ -108,6 +115,7 @@ fun CardFormScreen(
         "拍摄或导入卡面，再把常用信息保存在本机。"
     }
     val canSave = !saving && !importing
+    var previewSlot by remember(draft.id) { mutableStateOf<ImageSlot?>(null) }
     val formScrollState = rememberScrollState()
     val density = LocalDensity.current
     val nameFocusRequester = remember { FocusRequester() }
@@ -182,7 +190,8 @@ fun CardFormScreen(
                                 onOpenCamera = onOpenCamera,
                                 onPickGallery = onPickGallery,
                                 onCropImage = onCropImage,
-                                onRecognizeImage = onRecognizeImage
+                                onRecognizeImage = onRecognizeImage,
+                                onPreview = { previewSlot = it }
                             )
                         }
                     }
@@ -196,7 +205,7 @@ fun CardFormScreen(
                     )
                 }
                 Spacer(Modifier.height(WalletSpacing.xl))
-                FormCardPreview(draft, imageFile)
+                FormCardPreviewPager(draft, imageFile)
 
                 Spacer(Modifier.height(WalletSpacing.xxl))
                 SectionHeader("卡片信息")
@@ -300,7 +309,26 @@ fun CardFormScreen(
                 )
                 Spacer(Modifier.height(WalletSpacing.xxl))
             }
+        }
 
+    }
+
+    previewSlot?.let { slot ->
+        val front = slot == ImageSlot.FRONT
+        val fileName = if (front) draft.frontImage else draft.backImage
+        val file = imageFile(fileName)
+        if (file != null) {
+            val pageLabel = if (front) "正面" else "背面"
+            CardImageViewer(
+                title = if (draft.name.isBlank()) {
+                    "${pageLabel}预览"
+                } else {
+                    "${draft.name} · $pageLabel"
+                },
+                file = file,
+                crop = if (front) draft.frontCrop else draft.backCrop,
+                onDismiss = { previewSlot = null }
+            )
         }
     }
 }
@@ -314,14 +342,15 @@ private fun ImageSlotRow(
     onOpenCamera: (ImageSlot) -> Unit,
     onPickGallery: (ImageSlot) -> Unit,
     onCropImage: (ImageSlot) -> Unit,
-    onRecognizeImage: (ImageSlot) -> Unit
+    onRecognizeImage: (ImageSlot) -> Unit,
+    onPreview: (ImageSlot) -> Unit
 ) {
     val colors = LocalWalletColors.current
     val front = slot == ImageSlot.FRONT
     val label = if (front) "正面" else "背面"
     val imageName = if (front) draft.frontImage else draft.backImage
     val bitmap = rememberCardImage(
-        imageFile(imageName), 240, if (front) draft.frontCrop else draft.backCrop
+        imageFile(imageName), 640, if (front) draft.frontCrop else draft.backCrop
     )
     Column(Modifier.fillMaxWidth()) {
     Row(
@@ -335,7 +364,14 @@ private fun ImageSlotRow(
                 .aspectRatio(WalletDimens.cardAspectRatio)
                 .clip(WalletShapes.small)
                 .background(colors.surfacePressed)
-                .border(1.dp, colors.divider, WalletShapes.small),
+                .border(1.dp, colors.divider, WalletShapes.small)
+                .clickable(
+                    enabled = bitmap != null,
+                    role = Role.Button,
+                    onClickLabel = "预览$label"
+                ) { onPreview(slot) }
+                .testTag(if (front) "form_preview_front" else "form_preview_back")
+                .semantics { contentDescription = "预览${label}卡面" },
             contentAlignment = Alignment.Center
         ) {
             if (bitmap != null) {
@@ -343,8 +379,24 @@ private fun ImageSlotRow(
                     bitmap = bitmap,
                     contentDescription = "${label}卡面预览",
                     modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit
+                    contentScale = ContentScale.Fit,
+                    filterQuality = FilterQuality.High
                 )
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(3.dp)
+                        .size(18.dp)
+                        .background(Color.Black.copy(alpha = 0.45f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.ZoomIn,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
             } else {
                 Icon(
                     imageVector = if (front) Icons.Rounded.AddAPhoto else Icons.Rounded.PhotoLibrary,
@@ -519,9 +571,64 @@ private fun ThemeSwatch(
 }
 
 @Composable
-private fun FormCardPreview(draft: CardDraft, imageFile: (String?) -> File?) {
+private fun FormCardPreviewPager(draft: CardDraft, imageFile: (String?) -> File?) {
+    val colors = LocalWalletColors.current
+    val pagerState = rememberPagerState(pageCount = { 2 })
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth().testTag("form_preview_pager"),
+            pageSpacing = WalletSpacing.sm
+        ) { page ->
+            FormCardPreview(draft, imageFile, front = page == 0)
+        }
+        Spacer(Modifier.height(WalletSpacing.xs))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            repeat(2) { index ->
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .background(
+                            if (pagerState.currentPage == index) colors.accent else colors.divider,
+                            CircleShape
+                        )
+                )
+                if (index == 0) Spacer(Modifier.width(6.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = if (pagerState.currentPage == 0) "正面" else "背面",
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+        Text(
+            text = "左右滑动查看正反面",
+            color = colors.textTertiary,
+            style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun FormCardPreview(
+    draft: CardDraft,
+    imageFile: (String?) -> File?,
+    front: Boolean
+) {
     val palette = draft.theme.palette()
-    val image = rememberCardImage(imageFile(draft.frontImage), 1600, draft.frontCrop)
+    val imageName = if (front) draft.frontImage else draft.backImage
+    val image = rememberCardImage(
+        imageFile(imageName),
+        1600,
+        if (front) draft.frontCrop else draft.backCrop
+    )
     val shape = WalletShapes.card
     Box(
         modifier = Modifier
@@ -529,77 +636,36 @@ private fun FormCardPreview(draft: CardDraft, imageFile: (String?) -> File?) {
             .aspectRatio(WalletDimens.cardAspectRatio)
             .clip(shape)
             .background(Brush.linearGradient(palette.gradient))
-            .border(
-                WalletDimens.hairline,
-                palette.border,
-                shape
-            )
+            .border(WalletDimens.hairline, palette.border, shape)
+            .testTag(if (front) "form_preview_front" else "form_preview_back")
     ) {
         if (image != null) {
-            Image(image, "卡片正面预览", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0f to Color.Transparent,
-                            0.42f to Color.Transparent,
-                             1f to palette.imageOverlay
-                        )
-                    )
+            Image(
+                image,
+                if (front) "卡片正面预览" else "卡片背面预览",
+                Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
+                filterQuality = FilterQuality.High
+            )
+        } else {
+            Column(
+                Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(WalletSpacing.xs)
+            ) {
+                Text(
+                    text = if (front) draft.name.ifBlank { "卡片名称" } else "未添加背面",
+                    color = palette.onCard,
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center
                 )
-        )
-        Text(
-            text = draft.category.label,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 18.dp, top = 16.dp)
-                .background(palette.badgeFill, CircleShape)
-                .border(WalletDimens.hairline, palette.border, CircleShape)
-                .padding(horizontal = 9.dp, vertical = 3.dp),
-            color = palette.onCardSecondary,
-            style = MaterialTheme.typography.labelSmall
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 14.dp, end = 16.dp)
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(palette.avatarFill)
-                .border(WalletDimens.hairline, palette.border, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = draft.name.takeIf { it.isNotBlank() }?.let {
-                    String(Character.toChars(it.codePointAt(0)))
-                } ?: "卡",
-                color = palette.onCard,
-                style = MaterialTheme.typography.titleMedium
-            )
-        }
-        Column(
-            Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 18.dp, end = 18.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Text(
-                text = draft.name.ifBlank { "卡片名称" },
-                color = palette.onCard,
-                style = MaterialTheme.typography.titleLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = draft.cardNumber.takeIf { it.isNotBlank() }?.let { number ->
-                    "•••• ${number.trim().takeLast(4)}"
-                } ?: "填写卡号后显示尾号",
-                color = palette.onCardSecondary,
-                style = MaterialTheme.typography.labelMedium
-            )
+                Text(
+                    text = if (front) "填写卡号后显示尾号" else "可在上方添加背面照片",
+                    color = palette.onCardSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }

@@ -58,6 +58,7 @@ import com.cardsmanager.app.ui.theme.rememberReduceMotion
 import com.cardsmanager.app.ui.util.CardBarcodeFormat
 import com.cardsmanager.app.ui.util.barcodeFormatFor
 import com.cardsmanager.app.ui.util.rememberCardBarcode
+import com.cardsmanager.app.ui.util.rememberCardImage
 import java.io.File
 
 @Composable
@@ -126,7 +127,7 @@ fun WalletCardFace(
                 cameraDistance = 14 * density
             }
         ) {
-            if (backVisible) CardBarcodeBack(card) else CardFront(card, imageFile)
+            if (backVisible) CardBarcodeBack(card, imageFile) else CardFront(card, imageFile)
         }
     }
 }
@@ -202,7 +203,11 @@ private fun CardFront(card: CardRecord, imageFile: (String?) -> File?) {
                 }
                 if (card.maskedNumber == null && card.validUntil.isNullOrBlank()) {
                     Text(
-                        text = "轻点翻面查看条码",
+                        text = if (card.backImage != null) {
+                            "轻点翻面查看背面"
+                        } else {
+                            "轻点翻面查看条码"
+                        },
                         color = palette.onCardSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -247,7 +252,11 @@ private fun CardFront(card: CardRecord, imageFile: (String?) -> File?) {
                 }
             }
             Text(
-                text = "轻点翻面查看条码",
+                text = if (card.cardNumber.isNullOrBlank() && card.backImage != null) {
+                    "轻点翻面查看背面"
+                } else {
+                    "轻点翻面查看条码"
+                },
                 color = palette.onCard,
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier
@@ -266,8 +275,9 @@ private fun CardFront(card: CardRecord, imageFile: (String?) -> File?) {
             )
             if (showViewer) {
                 CardImageViewer(
-                    card = card,
-                    imageFile = imageFile,
+                    title = card.name,
+                    file = imageFile(card.frontImage),
+                    crop = card.frontCrop,
                     onDismiss = { showViewer = false }
                 )
             }
@@ -298,7 +308,53 @@ private fun CardAvatar(card: CardRecord, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CardBarcodeBack(card: CardRecord) {
+private fun CardBackImage(card: CardRecord, imageFile: (String?) -> File?) {
+    val palette = card.theme.palette()
+    val image = rememberCardImage(imageFile(card.backImage), 1600, card.backCrop)
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(palette.gradient))) {
+        if (image != null) {
+            Image(
+                bitmap = image,
+                contentDescription = "卡片背面照片",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
+                filterQuality = FilterQuality.High
+            )
+        } else {
+            Text(
+                text = "背面图片不可用",
+                color = palette.onCardSecondary,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+        Text(
+            text = "轻点返回卡面",
+            color = palette.onCard,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 14.dp, bottom = 12.dp)
+                .background(
+                    if (palette.isLight) {
+                        Color.White.copy(alpha = 0.82f)
+                    } else {
+                        Color.Black.copy(alpha = 0.46f)
+                    },
+                    CircleShape
+                )
+                .border(WalletDimens.hairline, palette.border, CircleShape)
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+        )
+    }
+}
+
+@Composable
+private fun CardBarcodeBack(card: CardRecord, imageFile: (String?) -> File?) {
+    if (card.cardNumber.isNullOrBlank() && card.backImage != null) {
+        CardBackImage(card, imageFile)
+        return
+    }
     val palette = card.theme.palette()
     val format = barcodeFormatFor(card.category)
     BoxWithConstraints(

@@ -75,8 +75,14 @@ fun ExpandedCardPanel(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val showBackImage = card.cardNumber.isNullOrBlank() && card.backImage != null
                 val actions = listOf(
-                    ActionSpec("条码", Icons.Rounded.QrCode, "action_barcode", onBarcode),
+                    ActionSpec(
+                        if (showBackImage) "背面" else "条码",
+                        Icons.Rounded.QrCode,
+                        "action_barcode",
+                        onBarcode
+                    ),
                     ActionSpec("复制", Icons.Rounded.ContentCopy, "action_copy", onCopy),
                     ActionSpec("编辑", Icons.Rounded.Edit, "action_edit", onEdit),
                     ActionSpec("删除", Icons.Rounded.Delete, "action_delete", onDelete, destructive = true)
