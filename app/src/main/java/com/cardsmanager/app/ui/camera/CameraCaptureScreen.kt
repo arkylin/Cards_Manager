@@ -59,8 +59,14 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.cardsmanager.app.ui.components.GlassSurface
+import com.cardsmanager.app.ui.components.GroupedSurface
+import com.cardsmanager.app.ui.components.PrimaryActionButton
+import com.cardsmanager.app.ui.components.WalletBackdrop
+import com.cardsmanager.app.ui.components.WalletIconButton
+import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletBackground
 import com.cardsmanager.app.ui.theme.WalletDimens
+import com.cardsmanager.app.ui.theme.WalletShapes
 import com.cardsmanager.app.ui.theme.WalletGlassFillStrong
 import com.cardsmanager.app.ui.theme.WalletScrim
 import com.cardsmanager.app.ui.theme.WalletTextPrimary
@@ -279,50 +285,22 @@ private fun CameraTopBar(
         modifier = modifier
             .fillMaxWidth()
             .background(Brush.verticalGradient(listOf(WalletScrim, Color.Transparent)))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CameraCircleButton(
+        WalletIconButton(
             icon = Icons.Rounded.Close,
             contentDescription = "关闭相机",
-            tag = "camera_close",
-            onClick = onClose
+            onClick = onClose,
+            modifier = Modifier.testTag("camera_close")
         )
-        CameraCircleButton(
+        WalletIconButton(
             icon = if (flashOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
             contentDescription = "闪光灯",
-            tag = "camera_flash",
-            onClick = onToggleFlash
+            onClick = onToggleFlash,
+            modifier = Modifier.testTag("camera_flash")
         )
-    }
-}
-
-@Composable
-private fun CameraCircleButton(
-    icon: ImageVector,
-    contentDescription: String,
-    tag: String,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .size(WalletDimens.touchTarget)
-            .clip(CircleShape)
-            .clickable(onClickLabel = contentDescription, onClick = onClick)
-            .testTag(tag),
-        contentAlignment = Alignment.Center
-    ) {
-        GlassSurface(Modifier.size(40.dp), shape = CircleShape, fill = WalletGlassFillStrong) {
-            Box(Modifier.fillMaxSize(), Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = contentDescription,
-                    tint = WalletTextPrimary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
     }
 }
 
@@ -382,68 +360,60 @@ private fun CameraErrorState(
     onRetry: () -> Unit,
     onClose: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(WalletBackground)
-            .padding(horizontal = WalletDimens.screenPadding),
-        contentAlignment = Alignment.Center
-    ) {
-        GlassSurface(Modifier.fillMaxWidth(), contentPadding = PaddingValues(24.dp)) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.VideocamOff,
-                    contentDescription = null,
-                    tint = WalletTextSecondary,
-                    modifier = Modifier.size(44.dp)
-                )
-                Spacer(Modifier.height(20.dp))
-                Text(
-                    text = error.title,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = WalletTextPrimary,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = error.message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = WalletTextSecondary,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(28.dp))
-                GlassSurface(Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(WalletDimens.controlRadius), fill = WalletGlassFillStrong) {
-                    Button(
-                        onClick = onRetry,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("camera_retry"),
-                        shape = RoundedCornerShape(WalletDimens.controlRadius),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.Transparent,
-                            contentColor = WalletTextPrimary
+    val colors = LocalWalletColors.current
+    WalletBackdrop {
+        Box(
+            modifier = Modifier.fillMaxSize().padding(horizontal = WalletDimens.screenPadding),
+            contentAlignment = Alignment.Center
+        ) {
+            GroupedSurface(Modifier.fillMaxWidth(), contentPadding = PaddingValues(24.dp)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        Modifier.size(56.dp).clip(CircleShape).background(colors.fieldFill),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.VideocamOff,
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(26.dp)
                         )
-                    ) {
-                        Text(text = "重试", style = MaterialTheme.typography.labelLarge)
                     }
-                }
-                Spacer(Modifier.height(12.dp))
-                GlassSurface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(WalletDimens.controlRadius)) {
-                    OutlinedButton(
+                    Spacer(Modifier.height(20.dp))
+                    Text(
+                        text = error.title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = colors.textPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = error.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(28.dp))
+                    PrimaryActionButton(
+                        text = "重试",
+                        onClick = onRetry,
+                        modifier = Modifier.testTag("camera_retry")
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    GlassSurface(
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = WalletShapes.toolbar,
+                        fill = colors.glassFillStrong,
+                        interactive = true,
                         onClick = onClose,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        shape = RoundedCornerShape(WalletDimens.controlRadius),
-                        border = null,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = WalletTextPrimary)
+                        onClickLabel = "关闭相机"
                     ) {
-                        Text(text = "关闭", style = MaterialTheme.typography.labelLarge)
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("关闭", color = colors.textPrimary, style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
             }

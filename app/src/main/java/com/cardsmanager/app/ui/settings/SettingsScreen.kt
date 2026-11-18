@@ -1,10 +1,18 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.cardsmanager.app.ui.settings
 
 import android.content.Context
 import android.content.ContextWrapper
 import android.widget.Toast
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,30 +21,29 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,15 +51,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import android.app.Activity
 import com.cardsmanager.app.data.WalletExporter
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.security.BiometricHelper
@@ -62,9 +72,21 @@ import com.cardsmanager.app.settings.LockTimeout
 import com.cardsmanager.app.settings.SettingsStore
 import com.cardsmanager.app.settings.ThemeMode
 import com.cardsmanager.app.settings.ThemeStyle
-import com.cardsmanager.app.ui.components.GlassSurface
+import com.cardsmanager.app.ui.components.ChoiceChip
+import com.cardsmanager.app.ui.components.GroupedSurface
+import com.cardsmanager.app.ui.components.ListDivider
+import com.cardsmanager.app.ui.components.ScrollEdgeScrim
+import com.cardsmanager.app.ui.components.SectionHeader
+import com.cardsmanager.app.ui.components.SegmentedControl
+import com.cardsmanager.app.ui.components.WalletBackdrop
+import com.cardsmanager.app.ui.components.WalletDialog
+import com.cardsmanager.app.ui.components.WalletSwitch
+import com.cardsmanager.app.ui.components.WalletTextField
+import com.cardsmanager.app.ui.components.WalletToolbar
 import com.cardsmanager.app.ui.lock.SecretSetupScreen
 import com.cardsmanager.app.ui.theme.LocalWalletColors
+import com.cardsmanager.app.ui.theme.WalletShapes
+import com.cardsmanager.app.ui.theme.WalletSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -91,12 +113,30 @@ fun SettingsScreen(
     var passwordConfirm by remember { mutableStateOf("") }
     var exporting by remember { mutableStateOf(false) }
     var pendingPassword by remember { mutableStateOf<CharArray?>(null) }
+    val settingsScrollState = rememberScrollState()
+    val density = LocalDensity.current
+    val toolbarTitle by remember(settingsScrollState, density) {
+        derivedStateOf {
+            if (settingsScrollState.value > with(density) { 72.dp.roundToPx() }) "设置" else null
+        }
+    }
 
     val lockType = remember(securityVersion) { crypto.lockType() }
     val biometricEnabled = remember(securityVersion) { crypto.isBiometricEnabled() }
     val activity = context.findActivity()
     val biometric = remember(activity, crypto) { activity?.let { BiometricHelper(it, crypto) } }
     val canBiometric = biometric?.canAuthenticate() == true
+    val appVersion = remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty().ifBlank { "1.0.1" }
+    }
+    val lockStatus = when (lockType) {
+        LockType.NONE -> "未开启"
+        LockType.PIN -> "PIN（${crypto.pinLength()} 位）"
+        LockType.PASSWORD -> "密码"
+        LockType.PATTERN -> "手势"
+    }
 
     fun refreshSecurity() {
         securityVersion++
@@ -150,352 +190,402 @@ fun SettingsScreen(
         return
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-            .padding(top = 12.dp, bottom = 32.dp)
+    WalletBackdrop(
+        backdropActive = !settingsScrollState.isScrollInProgress,
+        overlay = {
+            ScrollEdgeScrim(Modifier.align(Alignment.TopCenter))
+            WalletToolbar(
+                onBack = onBack,
+                title = toolbarTitle,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = WalletSpacing.lg)
+            )
+        }
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(
+        Box(Modifier.fillMaxSize()) {
+            Column(
                 Modifier
-                    .size(40.dp)
-                    .clickable(role = Role.Button, onClick = onBack)
-                    .semantics { contentDescription = "返回" }
+                    .fillMaxSize()
+                    .verticalScroll(settingsScrollState)
+                    .padding(horizontal = WalletSpacing.lg)
             ) {
-                GlassSurface(Modifier.size(40.dp), shape = CircleShape) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Rounded.ArrowBackIosNew,
-                            contentDescription = null,
-                            tint = colors.textPrimary,
-                            modifier = Modifier.size(16.dp)
+                Spacer(Modifier.height(64.dp))
+                Text("设置", style = MaterialTheme.typography.displayLarge, color = colors.textPrimary)
+                Spacer(Modifier.height(WalletSpacing.xs))
+                Text(
+                    "外观、安全和本地备份都只影响这台设备。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary
+                )
+                Spacer(Modifier.height(WalletSpacing.xxl))
+
+                SectionHeader("外观")
+                GroupedSurface(Modifier.fillMaxWidth()) {
+                    Column(
+                        Modifier.padding(WalletSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(WalletSpacing.md)
+                    ) {
+                        Text("模式", color = colors.textSecondary, style = MaterialTheme.typography.labelMedium)
+                        SegmentedControl(
+                            options = listOf(
+                                ThemeMode.SYSTEM to "跟随系统",
+                                ThemeMode.LIGHT to "浅色",
+                                ThemeMode.DARK to "深色"
+                            ),
+                            selected = settings.themeMode,
+                            onSelect = settings::updateThemeMode
+                        )
+                        ListDivider(startPadding = 0)
+                        Text("风格", color = colors.textSecondary, style = MaterialTheme.typography.labelMedium)
+                        SegmentedControl(
+                            options = listOf(
+                                ThemeStyle.GLASS to "液态玻璃",
+                                ThemeStyle.MINIMAL to "中性",
+                                ThemeStyle.WARM to "暖调"
+                            ),
+                            selected = settings.themeStyle,
+                            onSelect = settings::updateThemeStyle
                         )
                     }
                 }
-            }
-            Spacer(Modifier.weight(1f))
-            Text("设置", color = colors.textPrimary, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.weight(1f))
-            Spacer(Modifier.size(40.dp))
-        }
-        Spacer(Modifier.height(20.dp))
 
-        SectionTitle("外观", Icons.Rounded.Palette)
-        GlassSurface(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("模式", color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChoicePill("跟随系统", settings.themeMode == ThemeMode.SYSTEM) {
-                        settings.updateThemeMode(ThemeMode.SYSTEM)
-                    }
-                    ChoicePill("浅色", settings.themeMode == ThemeMode.LIGHT) {
-                        settings.updateThemeMode(ThemeMode.LIGHT)
-                    }
-                    ChoicePill("深色", settings.themeMode == ThemeMode.DARK) {
-                        settings.updateThemeMode(ThemeMode.DARK)
-                    }
-                }
-                HorizontalDivider(color = colors.divider)
-                Text("风格", color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChoicePill("玻璃", settings.themeStyle == ThemeStyle.GLASS) {
-                        settings.updateThemeStyle(ThemeStyle.GLASS)
-                    }
-                    ChoicePill("极简", settings.themeStyle == ThemeStyle.MINIMAL) {
-                        settings.updateThemeStyle(ThemeStyle.MINIMAL)
-                    }
-                    ChoicePill("暖阳", settings.themeStyle == ThemeStyle.WARM) {
-                        settings.updateThemeStyle(ThemeStyle.WARM)
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(18.dp))
-        SectionTitle("安全", Icons.Rounded.Lock)
-        GlassSurface(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SettingRow(
-                    title = "应用锁",
-                    value = when (lockType) {
-                        LockType.NONE -> "未开启"
-                        LockType.PIN -> "PIN（${crypto.pinLength()} 位）"
-                        LockType.PASSWORD -> "密码"
-                        LockType.PATTERN -> "手势"
-                    }
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChoicePill(if (lockType == LockType.NONE) "设置应用锁" else "修改凭据", true) {
-                        showSetup = true
-                    }
-                    if (lockType != LockType.NONE) {
-                        ChoicePill("关闭应用锁", false) { confirmDisable = true }
-                    }
-                }
-                if (canBiometric) {
-                    HorizontalDivider(color = colors.divider)
-                    SettingRow(
-                        title = "指纹解锁",
-                        value = if (biometricEnabled) "已开启" else "未开启"
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ChoicePill(if (biometricEnabled) "关闭指纹" else "开启指纹", false) {
-                            if (lockType == LockType.NONE) {
-                                toast("请先设置应用锁")
-                            } else if (biometricEnabled) {
-                                crypto.disableBiometric()
-                                refreshSecurity()
-                            } else {
-                                biometric?.enable { ok ->
-                                    if (ok) {
-                                        refreshSecurity()
-                                        toast("指纹解锁已开启")
-                                    } else {
-                                        toast("指纹启用失败")
-                                    }
+                Spacer(Modifier.height(WalletSpacing.xl))
+                SectionHeader("安全")
+                GroupedSurface(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth()) {
+                        SettingsValueRow(
+                            icon = Icons.Rounded.Lock,
+                            title = "应用锁",
+                            value = lockStatus
+                        )
+                        ListDivider(startPadding = 16)
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ActionPill(
+                                text = if (lockType == LockType.NONE) "设置应用锁" else "修改凭据",
+                                onClick = { showSetup = true },
+                                prominent = true
+                            )
+                            if (lockType != LockType.NONE) {
+                                ActionPill(
+                                    text = "关闭应用锁",
+                                    onClick = { confirmDisable = true },
+                                    destructive = true
+                                )
+                            }
+                        }
+                        if (canBiometric) {
+                            ListDivider(startPadding = 16)
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Fingerprint,
+                                    contentDescription = null,
+                                    tint = colors.textTertiary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("指纹解锁", color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        if (lockType == LockType.NONE) "先设置应用锁" else if (biometricEnabled) "已开启" else "未开启",
+                                        color = colors.textSecondary,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
                                 }
+                                WalletSwitch(
+                                    checked = biometricEnabled,
+                                    enabled = lockType != LockType.NONE,
+                                    contentDescription = "指纹解锁",
+                                    onCheckedChange = { checked ->
+                                        if (checked) {
+                                            biometric?.enable { ok ->
+                                                if (ok) {
+                                                    refreshSecurity()
+                                                    toast("指纹解锁已开启")
+                                                } else {
+                                                    toast("指纹启用失败")
+                                                }
+                                            }
+                                        } else {
+                                            crypto.disableBiometric()
+                                            refreshSecurity()
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                        ListDivider(startPadding = 16)
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("自动锁定", color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LockTimeout.entries.forEach { timeout ->
+                                    ChoiceChip(
+                                        label = timeout.label,
+                                        selected = settings.lockTimeout == timeout,
+                                        onClick = { settings.updateLockTimeout(timeout) }
+                                    )
+                                }
+                            }
+                            Text(
+                                "凭据不会以明文保存。忘记 PIN、密码或手势后，本地数据无法解密。",
+                                color = colors.textTertiary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(WalletSpacing.xl))
+                SectionHeader("数据", supporting = "导出会解密卡面照片，请妥善保管导出文件。")
+                GroupedSurface(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth()) {
+                        SettingsActionRow(
+                            icon = Icons.Rounded.FileDownload,
+                            title = "导出明文 ZIP",
+                            subtitle = "便于备份，其他应用可以读取",
+                            onClick = { showPlainWarning = true }
+                        )
+                        ListDivider(startPadding = 16)
+                        SettingsActionRow(
+                            icon = Icons.Rounded.Shield,
+                            title = "加密导出 ZIP",
+                            subtitle = "使用单独设置的密码保护备份",
+                            onClick = { showPasswordDialog = true }
+                        )
+                        if (exporting) {
+                            ListDivider(startPadding = 16)
+                            Row(
+                                Modifier.fillMaxWidth().padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(Modifier.size(18.dp), color = colors.accent, strokeWidth = 2.dp)
+                                Text("正在准备导出文件…", color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
                 }
-                HorizontalDivider(color = colors.divider)
-                Text("自动锁定", color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LockTimeout.entries.forEach { timeout ->
-                        ChoicePill(timeout.label, settings.lockTimeout == timeout) {
-                            settings.updateLockTimeout(timeout)
-                        }
+
+                Spacer(Modifier.height(WalletSpacing.xl))
+                SectionHeader("关于")
+                GroupedSurface(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth()) {
+                        SettingsValueRow("版本", appVersion, icon = Icons.Rounded.Palette)
+                        ListDivider(startPadding = 16)
+                        SettingsValueRow("本地存储", "AES-256-GCM 加密", icon = Icons.Rounded.Shield)
+                        ListDivider(startPadding = 16)
+                        SettingsValueRow("网络权限", "无（已禁用）", icon = Icons.Rounded.Lock)
                     }
                 }
-                Text(
-                    "凭据不会以明文保存。忘记 PIN / 密码 / 手势后，本地数据无法解密。",
-                    color = colors.textTertiary,
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Spacer(Modifier.height(WalletSpacing.xxxl))
             }
-        }
 
-        Spacer(Modifier.height(18.dp))
-        SectionTitle("数据", Icons.Rounded.FileDownload)
-        GlassSurface(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    "导出会解密卡面照片；请妥善保管导出文件。",
-                    color = colors.textSecondary,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChoicePill("导出明文 ZIP", true) { showPlainWarning = true }
-                    ChoicePill("加密导出 ZIP", false) { showPasswordDialog = true }
-                }
-                if (exporting) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = colors.accent,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(Modifier.size(10.dp))
-                        Text("正在导出…", color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(18.dp))
-        SectionTitle("关于", Icons.Rounded.Info)
-        GlassSurface(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SettingRow("版本", "1.0.0")
-                SettingRow("本地存储", "AES-256-GCM 加密")
-                SettingRow("网络权限", "无（已禁用）")
-            }
         }
     }
 
     if (confirmDisable) {
-        AlertDialog(
-            onDismissRequest = { confirmDisable = false },
-            containerColor = colors.surface,
-            titleContentColor = colors.textPrimary,
-            textContentColor = colors.textSecondary,
-            title = { Text("关闭应用锁？", style = MaterialTheme.typography.titleLarge) },
-            text = { Text("关闭后仍会保留本地加密，但打开应用不再需要凭据。", style = MaterialTheme.typography.bodyMedium) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDisable = false
-                    scope.launch {
-                        val ok = withContext(Dispatchers.Default) { crypto.disableLock() }
-                        if (ok) {
-                            refreshSecurity()
-                            toast("应用锁已关闭")
-                        } else {
-                            toast("关闭失败")
-                        }
+        WalletDialog(
+            title = "关闭应用锁？",
+            message = "关闭后仍会保留本地加密，但打开应用不再需要凭据。",
+            confirmText = "关闭",
+            onConfirm = {
+                confirmDisable = false
+                scope.launch {
+                    val ok = withContext(Dispatchers.Default) { crypto.disableLock() }
+                    if (ok) {
+                        refreshSecurity()
+                        toast("应用锁已关闭")
+                    } else {
+                        toast("关闭失败")
                     }
-                }) { Text("关闭", color = colors.danger) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDisable = false }) {
-                    Text("取消", color = colors.textSecondary)
                 }
-            }
+            },
+            onDismiss = { confirmDisable = false },
+            destructive = true
         )
     }
 
     if (showPasswordDialog) {
-        AlertDialog(
-            onDismissRequest = { showPasswordDialog = false },
-            containerColor = colors.surface,
-            titleContentColor = colors.textPrimary,
-            textContentColor = colors.textSecondary,
-            title = { Text("加密导出", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("设置 ZIP 文件的加密密码（至少 6 位）。", style = MaterialTheme.typography.bodyMedium)
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it.take(64) },
-                        singleLine = true,
-                        label = { Text("密码") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        colors = exportFieldColors(colors.glassFill, colors.accent, colors.glassBorder, colors.textPrimary)
-                    )
-                    OutlinedTextField(
-                        value = passwordConfirm,
-                        onValueChange = { passwordConfirm = it.take(64) },
-                        singleLine = true,
-                        label = { Text("确认密码") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        colors = exportFieldColors(colors.glassFill, colors.accent, colors.glassBorder, colors.textPrimary)
-                    )
-                }
+        WalletDialog(
+            title = "加密导出",
+            message = "为 ZIP 文件设置至少 6 位密码。此密码不会保存。",
+            confirmText = "导出",
+            confirmEnabled = password.length >= 6 && password == passwordConfirm,
+            onConfirm = {
+                pendingPassword = password.toCharArray()
+                password = ""
+                passwordConfirm = ""
+                showPasswordDialog = false
+                startEncryptedExport()
             },
-            confirmButton = {
-                TextButton(
-                    enabled = password.length >= 6 && password == passwordConfirm,
-                    onClick = {
-                        pendingPassword = password.toCharArray()
-                        password = ""
-                        passwordConfirm = ""
-                        showPasswordDialog = false
-                        startEncryptedExport()
-                    }
-                ) { Text("导出", color = colors.accent) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    password = ""
-                    passwordConfirm = ""
-                    showPasswordDialog = false
-                }) { Text("取消", color = colors.textSecondary) }
+            onDismiss = {
+                password = ""
+                passwordConfirm = ""
+                showPasswordDialog = false
             }
-        )
+        ) {
+            WalletTextField(
+                label = "密码",
+                value = password,
+                placeholder = "至少 6 位",
+                onValueChange = { password = it.take(64) },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+            )
+            WalletTextField(
+                label = "确认密码",
+                value = passwordConfirm,
+                placeholder = "再次输入",
+                onValueChange = { passwordConfirm = it.take(64) },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+            )
+        }
     }
 
     if (showPlainWarning) {
-        AlertDialog(
-            onDismissRequest = { showPlainWarning = false },
-            containerColor = colors.surface,
-            titleContentColor = colors.textPrimary,
-            textContentColor = colors.textSecondary,
-            title = { Text("导出明文 ZIP？", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Text(
-                    "明文 ZIP 不含加密，保存到下载目录后可被其他应用或电脑读取。需要保密时请使用加密导出。",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+        WalletDialog(
+            title = "导出明文 ZIP？",
+            message = "明文 ZIP 不含加密，保存到下载目录后可被其他应用或电脑读取。需要保密时请使用加密导出。",
+            confirmText = "仍要导出",
+            onConfirm = {
+                showPlainWarning = false
+                startPlainExport()
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    showPlainWarning = false
-                    startPlainExport()
-                }) { Text("仍要导出", color = colors.danger) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPlainWarning = false }) {
-                    Text("取消", color = colors.textSecondary)
-                }
-            }
+            onDismiss = { showPlainWarning = false },
+            destructive = true
         )
     }
 }
 
 @Composable
-private fun SectionTitle(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+private fun SettingsValueRow(
+    title: String,
+    value: String,
+    icon: ImageVector? = null
+) {
     val colors = LocalWalletColors.current
     Row(
-        Modifier.padding(start = 4.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(16.dp))
-        Text(title, color = colors.textSecondary, style = MaterialTheme.typography.labelMedium)
-    }
-}
-
-@Composable
-private fun SettingRow(title: String, value: String) {
-    val colors = LocalWalletColors.current
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
-        Spacer(Modifier.weight(1f))
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(19.dp))
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(title, color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Text(value, color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
 @Composable
-private fun ChoicePill(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun SettingsActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
     val colors = LocalWalletColors.current
-    Box(
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val focused by source.collectIsFocusedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.99f else 1f,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 700f),
+        label = "settings-action"
+    )
+    Row(
         Modifier
-            .clickable(role = Role.RadioButton, onClick = onClick)
-            .semantics { contentDescription = label }
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .background(if (focused) colors.accentSoft else Color.Transparent)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(
+                interactionSource = source,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = title,
+                onClick = onClick
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        GlassSurface(
-            Modifier.height(36.dp),
-            shape = CircleShape,
-            fill = if (selected) colors.accentButton else colors.glassFill
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).background(colors.accentSoft),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    label,
-                    color = if (selected) colors.onAccent else colors.textSecondary,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
+            Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
         }
+        Column(Modifier.weight(1f)) {
+            Text(title, color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(18.dp))
     }
 }
 
 @Composable
-private fun exportFieldColors(
-    container: androidx.compose.ui.graphics.Color,
-    focus: androidx.compose.ui.graphics.Color,
-    border: androidx.compose.ui.graphics.Color,
-    text: androidx.compose.ui.graphics.Color
-) = OutlinedTextFieldDefaults.colors(
-    focusedContainerColor = container,
-    unfocusedContainerColor = container,
-    focusedBorderColor = focus,
-    unfocusedBorderColor = border,
-    cursorColor = focus,
-    focusedTextColor = text,
-    unfocusedTextColor = text
-)
+private fun ActionPill(
+    text: String,
+    onClick: () -> Unit,
+    prominent: Boolean = false,
+    destructive: Boolean = false
+) {
+    val colors = LocalWalletColors.current
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val focused by source.collectIsFocusedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 700f),
+        label = "settings-pill"
+    )
+    val tint = when {
+        destructive -> colors.danger
+        prominent -> colors.accent
+        else -> colors.textPrimary
+    }
+    Box(
+        modifier = Modifier
+            .heightIn(min = 44.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(CircleShape)
+            .background(if (prominent) colors.accentSoft else colors.fieldFill)
+            .border(
+                if (focused) 2.dp else 1.dp,
+                when {
+                    focused -> colors.accent
+                    prominent -> colors.accent.copy(alpha = 0.30f)
+                    else -> colors.divider
+                },
+                CircleShape
+            )
+            .clickable(
+                interactionSource = source,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = text,
+                onClick = onClick
+            )
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .semantics { contentDescription = text },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = tint, style = MaterialTheme.typography.labelMedium)
+    }
+}
 
-private fun Context.findActivity(): Activity? {
+private fun Context.findActivity(): android.app.Activity? {
     var current: Context = this
     while (current is ContextWrapper) {
-        if (current is Activity) return current
+        if (current is android.app.Activity) return current
         current = current.baseContext
     }
     return null

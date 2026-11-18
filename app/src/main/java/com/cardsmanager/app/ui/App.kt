@@ -18,11 +18,20 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +59,7 @@ import com.cardsmanager.app.data.WalletExporter
 import com.cardsmanager.app.model.CardDraft
 import com.cardsmanager.app.model.ImageSlot
 import com.cardsmanager.app.navigation.AppNavigator
+import com.cardsmanager.app.navigation.NavigationDirection
 import com.cardsmanager.app.navigation.AppScreen
 import com.cardsmanager.app.security.AppLockGate
 import com.cardsmanager.app.security.BiometricHelper
@@ -68,6 +78,12 @@ import com.cardsmanager.app.ui.lock.LockScreen
 import com.cardsmanager.app.ui.settings.SettingsScreen
 import com.cardsmanager.app.ui.theme.CardsManagerTheme
 import com.cardsmanager.app.ui.theme.LocalWalletColors
+import com.cardsmanager.app.ui.theme.WalletMotion
+import com.cardsmanager.app.ui.theme.WalletShapes
+import com.cardsmanager.app.ui.theme.WalletSpacing
+import com.cardsmanager.app.ui.theme.rememberReduceMotion
+import com.cardsmanager.app.ui.components.GlassSurface
+import com.cardsmanager.app.ui.components.WalletBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -142,9 +158,7 @@ private fun WalletRoot(settings: SettingsStore) {
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         when {
-            !bootstrapDone -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = colors.accent)
-            }
+            !bootstrapDone -> BootstrapScreen()
             keyLost -> KeyLostScreen(
                 onReset = {
                     scope.launch {
@@ -207,6 +221,48 @@ private fun WalletRoot(settings: SettingsStore) {
 }
 
 @Composable
+private fun BootstrapScreen() {
+    val colors = LocalWalletColors.current
+    WalletBackdrop {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(WalletSpacing.xxl),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            GlassSurface(
+                modifier = Modifier.size(78.dp),
+                shape = WalletShapes.circle,
+                fill = colors.accentSoft,
+                elevation = 10.dp
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.AccountBalanceWallet,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(WalletSpacing.xl))
+            Text("卡包", color = colors.textPrimary, style = MaterialTheme.typography.displayMedium)
+            Spacer(Modifier.height(WalletSpacing.xs))
+            Text(
+                "正在准备本地加密存储…",
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Spacer(Modifier.height(WalletSpacing.xl))
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                color = colors.accent,
+                strokeWidth = 2.dp
+            )
+        }
+    }
+}
+
+@Composable
 private fun WalletSession(
     settings: SettingsStore,
     crypto: CryptoManager,
@@ -217,6 +273,7 @@ private fun WalletSession(
     val store = remember { CardStore(CardRepository(context, crypto)) }
     val navigator = remember { AppNavigator() }
     val exporter = remember { WalletExporter(context, StoragePaths(context), crypto) }
+    val reduceMotion = rememberReduceMotion()
 
     var draft by remember { mutableStateOf<CardDraft?>(null) }
     var importing by remember { mutableStateOf(false) }
@@ -326,10 +383,29 @@ private fun WalletSession(
     AnimatedContent(
         targetState = navigator.current,
         transitionSpec = {
-            (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 10 })
-                .togetherWith(
-                    fadeOut(tween(140)) + slideOutHorizontally(tween(140)) { -it / 20 }
-                )
+            val returningHome = targetState == AppScreen.Home ||
+                navigator.direction == NavigationDirection.BACKWARD
+            val enterSlide = if (reduceMotion) {
+                androidx.compose.animation.EnterTransition.None
+            } else {
+                slideInHorizontally(
+                    animationSpec = tween(WalletMotion.Standard, easing = WalletMotion.easeOut)
+                ) { width -> if (returningHome) -width / 16 else width / 12 }
+            }
+            val exitSlide = if (reduceMotion) {
+                androidx.compose.animation.ExitTransition.None
+            } else {
+                slideOutHorizontally(
+                    animationSpec = tween(180, easing = WalletMotion.easeInOut)
+                ) { width -> if (returningHome) width / 16 else -width / 22 }
+            }
+            val enter = fadeIn(
+                tween(if (reduceMotion) 120 else WalletMotion.Standard, easing = WalletMotion.easeOut)
+            ) + enterSlide
+            val exit = fadeOut(
+                tween(if (reduceMotion) 100 else 150, easing = WalletMotion.easeOut)
+            ) + exitSlide
+            enter togetherWith exit
         },
         label = "wallet-screen"
     ) { screen ->

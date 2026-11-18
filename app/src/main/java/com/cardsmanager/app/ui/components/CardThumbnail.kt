@@ -2,6 +2,7 @@ package com.cardsmanager.app.ui.components
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
@@ -50,6 +51,7 @@ fun CardThumbnail(card: CardRecord, modifier: Modifier = Modifier) {
             .size(44.dp)
             .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.12f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
             .clearAndSetSemantics {},
         contentAlignment = Alignment.Center
     ) {
@@ -67,7 +69,8 @@ internal fun BoxScope.CardBackground(card: CardRecord, imageFile: (String?) -> F
     val palette = card.theme.palette()
     val image = rememberCardImage(imageFile(card.frontImage), maxEdge = 720)
     Box(
-        Modifier.matchParentSize()
+        Modifier
+            .matchParentSize()
             .background(Brush.linearGradient(palette.gradient))
     ) {
         if (image != null) {
@@ -81,16 +84,34 @@ internal fun BoxScope.CardBackground(card: CardRecord, imageFile: (String?) -> F
         Box(
             Modifier.matchParentSize().drawWithCache {
                 val glow = Brush.radialGradient(
-                    colors = listOf(palette.glow, Color.Transparent),
+                    colors = listOf(palette.glow.copy(alpha = 0.42f), Color.Transparent),
                     center = Offset(size.width, 0f),
-                    radius = size.width
+                    radius = size.width * 0.90f
                 )
-                val scrim = Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.70f))
+                val legibility = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0f to Color.Transparent,
+                        0.40f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.66f)
+                    )
+                )
+                val topScrim = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0f to Color.Black.copy(alpha = 0.38f),
+                        0.32f to Color.Black.copy(alpha = 0.18f),
+                        0.56f to Color.Transparent
+                    )
+                )
+                val sheen = Brush.linearGradient(
+                    colors = listOf(Color.White.copy(alpha = if (image != null) 0.10f else 0.08f), Color.Transparent),
+                    start = Offset.Zero,
+                    end = Offset(size.width * 0.8f, size.height * 0.7f)
                 )
                 onDrawBehind {
                     drawRect(glow)
-                     drawRect(scrim)
+                    drawRect(sheen)
+                    drawRect(topScrim)
+                    drawRect(legibility)
                 }
             }
         )

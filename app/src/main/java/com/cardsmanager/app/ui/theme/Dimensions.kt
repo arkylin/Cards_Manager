@@ -1,19 +1,62 @@
 package com.cardsmanager.app.ui.theme
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 
+object WalletSpacing {
+    val xxs = 4.dp
+    val xs = 8.dp
+    val sm = 12.dp
+    val md = 16.dp
+    val lg = 20.dp
+    val xl = 24.dp
+    val xxl = 32.dp
+    val xxxl = 40.dp
+    val huge = 48.dp
+}
+
+object WalletRadius {
+    val small = 10.dp
+    val field = 14.dp
+    val group = 18.dp
+    val card = 20.dp
+    val glass = 22.dp
+    val toolbar = 24.dp
+    val dialog = 28.dp
+}
+
 object WalletDimens {
-    val screenPadding = 20.dp
-    val cardHeight = 230.dp
-    val cardPeek = 64.dp
-    val cardStep = cardHeight - cardPeek
-    val cardRadius = 18.dp
-    val controlRadius = 14.dp
-    val glassRadius = 22.dp
-    val sectionSpacing = 28.dp
-    val itemSpacing = 12.dp
+    val screenPadding = WalletSpacing.lg
+    val sectionSpacing = WalletSpacing.xxl
+    val itemSpacing = WalletSpacing.sm
     val touchTarget = 48.dp
-    val emptyStateSpacing = 18.dp
-    val actionBarHeight = 74.dp
+
+    val cardHeight = 228.dp
+    val cardPeek = 70.dp
+    val cardStep = cardHeight - cardPeek
+    val cardRadius = WalletRadius.card
+
+    val controlRadius = WalletRadius.field
+    val glassRadius = WalletRadius.glass
+    val actionBarHeight = 68.dp
     val barcodePanelHeight = 132.dp
+    val emptyStateSpacing = WalletSpacing.md
+
+    val iconButtonSize = 44.dp
+    val toolbarHeight = 56.dp
+    val primaryActionHeight = 54.dp
+    val fieldHeight = 54.dp
+    val dialogMaxWidth = 360.dp
+}
+
+object WalletShapes {
+    val small = RoundedCornerShape(WalletRadius.small)
+    val field = RoundedCornerShape(WalletRadius.field)
+    val group = RoundedCornerShape(WalletRadius.group)
+    val card = RoundedCornerShape(WalletRadius.card)
+    val glass = RoundedCornerShape(WalletRadius.glass)
+    val toolbar = RoundedCornerShape(WalletRadius.toolbar)
+    val dialog = RoundedCornerShape(WalletRadius.dialog)
+    val circle = CircleShape
 }

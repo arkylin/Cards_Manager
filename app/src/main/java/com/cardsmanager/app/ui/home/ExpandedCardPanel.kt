@@ -1,9 +1,15 @@
 package com.cardsmanager.app.ui.home
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,21 +21,26 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.QrCode
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.dp
-import com.cardsmanager.app.ui.theme.LocalWalletColors
-import androidx.compose.ui.unit.sp
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.ui.components.GlassSurface
-import com.cardsmanager.app.ui.theme.WalletDimens
+import com.cardsmanager.app.ui.components.GroupedSurface
+import com.cardsmanager.app.ui.components.ListDivider
+import com.cardsmanager.app.ui.theme.LocalWalletColors
+import com.cardsmanager.app.ui.theme.WalletSpacing
 
 @Composable
 fun ExpandedCardPanel(
@@ -41,60 +52,141 @@ fun ExpandedCardPanel(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalWalletColors.current
-    val info = listOf("类别" to card.category.label, "卡号" to card.cardNumber,
-        "持有人" to card.holder, "有效期" to card.validUntil, "备注" to card.notes)
-        .mapNotNull { (label, value) -> value?.takeIf { it.isNotBlank() }?.let { label to it } }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        GlassSurface(Modifier.fillMaxWidth().height(WalletDimens.actionBarHeight)) {
-            Row(Modifier.fillMaxWidth().align(Alignment.Center),
-                verticalAlignment = Alignment.CenterVertically) {
+    val info = listOf(
+        "类别" to card.category.label,
+        "卡号" to card.cardNumber,
+        "持有人" to card.holder,
+        "有效期" to card.validUntil,
+        "备注" to card.notes
+    ).mapNotNull { (label, value) ->
+        value?.takeIf { it.isNotBlank() }?.let { label to it }
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(WalletSpacing.sm)
+    ) {
+        GlassSurface(
+            modifier = Modifier.fillMaxWidth().height(64.dp),
+            shape = com.cardsmanager.app.ui.theme.WalletShapes.group,
+            elevation = 7.dp
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 val actions = listOf(
-                    Triple("条码", Icons.Rounded.QrCode, onBarcode),
-                    Triple("复制卡号", Icons.Rounded.ContentCopy, onCopy),
-                    Triple("编辑", Icons.Rounded.Edit, onEdit),
-                    Triple("删除", Icons.Rounded.Delete, onDelete)
+                    ActionSpec("条码", Icons.Rounded.QrCode, "action_barcode", onBarcode),
+                    ActionSpec("复制", Icons.Rounded.ContentCopy, "action_copy", onCopy),
+                    ActionSpec("编辑", Icons.Rounded.Edit, "action_edit", onEdit),
+                    ActionSpec("删除", Icons.Rounded.Delete, "action_delete", onDelete, destructive = true)
                 )
-                val tags = listOf("action_barcode", "action_copy", "action_edit", "action_delete")
-                actions.forEachIndexed { index, (label, icon, action) ->
-                    val tint = when {
-                        index == 3 -> colors.danger
-                        index < 2 && card.cardNumber.isNullOrBlank() -> colors.textSecondary
-                        else -> colors.textPrimary
-                    }
-                    Column(Modifier.weight(1f).height(WalletDimens.touchTarget).testTag(tags[index])
-                        .clickable(role = Role.Button, onClickLabel = label, onClick = action),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
-                        Icon(icon, null, Modifier.size(22.dp), tint = tint)
-                        Text(label, color = tint, style = MaterialTheme.typography.labelSmall)
-                    }
+                actions.forEach { spec ->
+                    ActionButton(
+                        spec = spec,
+                        enabled = if (spec.testTag == "action_copy" && card.cardNumber.isNullOrBlank()) false else true,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
-        GlassSurface(Modifier.fillMaxWidth()) {
+
+        GroupedSurface(Modifier.fillMaxWidth()) {
             SelectionContainer {
                 Column(Modifier.fillMaxWidth()) {
-                    if (info.isEmpty()) Text("暂无更多信息", Modifier.padding(16.dp),
-                        color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
-                    info.forEachIndexed { index, (label, value) ->
-                        if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.divider)
-                        if (label == "备注") {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(label, color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
-                                Text(value, color = colors.textPrimary,
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp))
-                            }
-                        } else {
-                            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Text(label, Modifier.width(56.dp), color = colors.textSecondary,
-                                    style = MaterialTheme.typography.bodyMedium)
-                                Text(value, Modifier.weight(1f), color = colors.textPrimary,
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp))
+                    if (info.isEmpty()) {
+                        Text(
+                            "暂无更多信息",
+                            Modifier.padding(WalletSpacing.md),
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    } else {
+                        info.forEachIndexed { index, (label, value) ->
+                            if (index > 0) ListDivider(startPadding = 16)
+                            if (label == "备注") {
+                                Column(
+                                    Modifier.padding(WalletSpacing.md),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(label, color = colors.textSecondary, style = MaterialTheme.typography.labelMedium)
+                                    Text(value, color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
+                                }
+                            } else {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Text(
+                                        label,
+                                        Modifier.width(56.dp),
+                                        color = colors.textSecondary,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Text(
+                                        value,
+                                        Modifier.weight(1f),
+                                        color = colors.textPrimary,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+private data class ActionSpec(
+    val label: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val testTag: String,
+    val onClick: () -> Unit,
+    val destructive: Boolean = false
+)
+
+@Composable
+private fun ActionButton(
+    spec: ActionSpec,
+    enabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalWalletColors.current
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = 700f),
+        label = "card-action-scale"
+    )
+    val tint = when {
+        spec.destructive -> colors.danger
+        !enabled -> colors.textTertiary
+        else -> colors.textPrimary
+    }
+    Column(
+        modifier = modifier
+            .height(56.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(
+                interactionSource = source,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClickLabel = spec.label,
+                onClick = spec.onClick
+            )
+            .semantics {
+                role = Role.Button
+            }
+            .testTag(spec.testTag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+    ) {
+        Icon(spec.icon, contentDescription = null, Modifier.size(20.dp), tint = tint)
+        Text(spec.label, color = tint, style = MaterialTheme.typography.labelSmall)
     }
 }

@@ -1,7 +1,13 @@
 package com.cardsmanager.app.ui.lock
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,36 +31,58 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.cardsmanager.app.ui.components.GlassSurface
 import com.cardsmanager.app.ui.theme.LocalWalletColors
 import kotlin.math.hypot
 
 @Composable
 fun PinDots(count: Int, filled: Int, error: Boolean) {
     val colors = LocalWalletColors.current
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            contentDescription = if (error) {
+                "凭据错误，已输入 $filled 位，共 $count 位"
+            } else {
+                "已输入 $filled 位，共 $count 位"
+            }
+        },
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
         repeat(count) { index ->
             val active = index < filled
-            GlassSurface(
-                Modifier.size(14.dp),
-                shape = CircleShape,
-                fill = when {
-                    error -> colors.danger
-                    active -> colors.accent
-                    else -> colors.glassFillStrong
-                }
-            ) {}
+            Box(
+                Modifier
+                    .size(13.dp)
+                    .clip(CircleShape)
+                    .background(
+                        when {
+                            error -> colors.danger
+                            active -> colors.accent
+                            else -> colors.surfacePressed
+                        }
+                    )
+                    .then(
+                        if (!active && !error) Modifier.border(
+                            1.dp,
+                            colors.textSecondary.copy(alpha = 0.35f),
+                            CircleShape
+                        )
+                        else Modifier
+                    )
+            )
         }
     }
 }
@@ -69,28 +97,34 @@ fun NumericPad(
         listOf('1', '2', '3'),
         listOf('4', '5', '6'),
         listOf('7', '8', '9'),
-        listOf(null, '0', null)
+        listOf('0')
     )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        rows.forEach { row ->
+        rows.forEachIndexed { rowIndex, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                row.forEach { digit ->
-                    when {
-                        digit != null -> PadKey(
+                if (rowIndex == rows.lastIndex) {
+                    Spacer(Modifier.size(72.dp))
+                    PadKey(
+                        label = "0",
+                        enabled = enabled,
+                        onClick = { onDigit('0') }
+                    )
+                    PadKey(
+                        label = "",
+                        enabled = enabled,
+                        isDelete = true,
+                        onClick = onDelete
+                    )
+                } else {
+                    row.forEach { digit ->
+                        PadKey(
                             label = digit.toString(),
                             enabled = enabled,
                             onClick = { onDigit(digit) }
                         )
-                        row.indexOf(digit) == 1 -> PadKey(
-                            label = "",
-                            enabled = enabled,
-                            isDelete = true,
-                            onClick = onDelete
-                        )
-                        else -> Spacer(Modifier.size(72.dp))
                     }
                 }
             }
@@ -106,16 +140,35 @@ private fun PadKey(
     onClick: () -> Unit
 ) {
     val colors = LocalWalletColors.current
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = 760f),
+        label = "pad-key"
+    )
     Box(
         Modifier.size(72.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = if (isDelete) "删除" else label },
+            .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.45f }
+            .clip(CircleShape)
+            .background(colors.surfaceHigh)
+            .border(1.dp, colors.divider, CircleShape)
+            .clickable(
+                interactionSource = source,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClickLabel = if (isDelete) "删除" else label,
+                onClick = onClick
+            )
+            .semantics {
+                contentDescription = if (isDelete) "删除" else label
+            },
         contentAlignment = Alignment.Center
     ) {
-        GlassSurface(Modifier.matchParentSize(), shape = CircleShape) {}
         if (isDelete) {
             Icon(
-                Icons.Rounded.Backspace,
+                Icons.AutoMirrored.Rounded.Backspace,
                 contentDescription = null,
                 tint = colors.textPrimary,
                 modifier = Modifier.size(26.dp)
@@ -124,7 +177,7 @@ private fun PadKey(
             Text(
                 text = label,
                 color = colors.textPrimary,
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 26.sp)
+                style = MaterialTheme.typography.displaySmall
             )
         }
     }
@@ -147,7 +200,34 @@ fun PatternPad(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .semantics { contentDescription = "手势解锁区域" }
+            .semantics {
+                contentDescription = "手势解锁区域，已选择 ${selected.size} 个点"
+                stateDescription = if (selected.isEmpty()) "尚未选择点位" else selected.joinToString("，") { "点 ${it + 1}" }
+                customActions = (0..8).map { index ->
+                    androidx.compose.ui.semantics.CustomAccessibilityAction(
+                        label = "选择点 ${index + 1}"
+                    ) {
+                        if (index !in selected) selected = selected + index
+                        true
+                    }
+                } + listOf(
+                    androidx.compose.ui.semantics.CustomAccessibilityAction(label = "清除手势") {
+                        selected = emptyList()
+                        pointer = null
+                        true
+                    },
+                    androidx.compose.ui.semantics.CustomAccessibilityAction(label = "提交手势") {
+                        if (selected.size >= 4) {
+                            onComplete(selected.joinToString("-"))
+                        } else {
+                            onIncomplete()
+                        }
+                        selected = emptyList()
+                        pointer = null
+                        true
+                    }
+                )
+            }
             .pointerInput(resetSignal) {
                 fun hit(position: Offset): Int? {
                     val cell = size.width / 3f
@@ -230,13 +310,13 @@ fun PatternPad(
                 color = when {
                     error && active -> colors.danger.copy(alpha = 0.22f)
                     active -> colors.accent.copy(alpha = 0.22f)
-                    else -> colors.glassFillStrong
+                    else -> colors.surfaceHigh
                 },
                 radius = dotRadius,
                 center = center
             )
             drawCircle(
-                color = if (error) colors.danger else colors.glassBorder,
+                color = if (error) colors.danger else colors.divider,
                 radius = dotRadius,
                 center = center,
                 style = Stroke(width = 1.5.dp.toPx())

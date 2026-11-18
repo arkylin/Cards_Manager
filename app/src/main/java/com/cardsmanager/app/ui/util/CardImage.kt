@@ -3,7 +3,11 @@ package com.cardsmanager.app.ui.util
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.cardsmanager.app.data.StoragePaths
@@ -48,9 +52,12 @@ fun decodeCardBitmap(file: File?, maxEdge: Int = 1080): Bitmap? {
 @Composable
 fun rememberCardImage(file: File?, maxEdge: Int = 1080): ImageBitmap? {
     val path = file?.absolutePath
-    return produceState<ImageBitmap?>(initialValue = null, path, maxEdge) {
-        value = withContext(Dispatchers.IO) {
+    var image by remember(path, maxEdge) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(path, maxEdge) {
+        val bitmap = withContext(Dispatchers.IO) {
             decodeCardBitmap(file, maxEdge)?.asImageBitmap()
         }
-    }.value
+        image = bitmap
+    }
+    return image
 }

@@ -1,15 +1,23 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.cardsmanager.app.ui.form
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,55 +31,58 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddAPhoto
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
-import androidx.compose.material.icons.rounded.Badge
-import androidx.compose.material.icons.rounded.CardMembership
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ConfirmationNumber
-import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Style
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.cardsmanager.app.ui.theme.LocalWalletColors
-import androidx.compose.ui.unit.sp
 import com.cardsmanager.app.model.CardCategory
 import com.cardsmanager.app.model.CardDraft
 import com.cardsmanager.app.model.CardTheme
 import com.cardsmanager.app.model.ImageSlot
-import com.cardsmanager.app.ui.components.GlassSurface
-import com.cardsmanager.app.ui.theme.WalletDimens
+import com.cardsmanager.app.ui.components.ChoiceChip
+import com.cardsmanager.app.ui.components.GroupedSurface
+import com.cardsmanager.app.ui.components.ListDivider
+import com.cardsmanager.app.ui.components.ScrollEdgeScrim
+import com.cardsmanager.app.ui.components.SectionHeader
+import com.cardsmanager.app.ui.components.WalletBackdrop
+import com.cardsmanager.app.ui.components.WalletTextField
+import com.cardsmanager.app.ui.components.WalletToolbar
+import com.cardsmanager.app.ui.theme.LocalWalletColors
+import com.cardsmanager.app.ui.theme.WalletShapes
+import com.cardsmanager.app.ui.theme.WalletSpacing
 import com.cardsmanager.app.ui.theme.palette
 import com.cardsmanager.app.ui.util.rememberCardImage
 import java.io.File
+import kotlinx.coroutines.delay
 
 @Composable
 fun CardFormScreen(
@@ -87,233 +98,469 @@ fun CardFormScreen(
 ) {
     val colors = LocalWalletColors.current
     val title = if (draft.isEditing) "编辑卡片" else "添加卡片"
+    val supporting = if (draft.isEditing) {
+        "修改会立即写回本机加密存储。"
+    } else {
+        "拍摄或导入卡面，再把常用信息保存在本机。"
+    }
     val canSave = !saving && !importing
-    Column(Modifier.fillMaxSize().background(colors.background).imePadding()) {
-        Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = WalletDimens.screenPadding)) {
-            IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)
-                .size(WalletDimens.touchTarget)) {
-                GlassSurface(Modifier.size(40.dp), shape = CircleShape, fill = colors.glassFillStrong) {
-                    Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        Icon(Icons.Rounded.ArrowBackIosNew, "返回", Modifier.size(18.dp),
-                            tint = colors.textPrimary)
-                    }
-                }
-            }
-            Text(title, Modifier.align(Alignment.Center), color = colors.textPrimary,
-                style = MaterialTheme.typography.titleMedium)
-            TextButton(onClick = onSave, enabled = canSave, modifier = Modifier.align(Alignment.CenterEnd),
-                colors = ButtonDefaults.textButtonColors(contentColor = colors.accent)) {
-                Text("保存", style = MaterialTheme.typography.labelLarge)
-            }
+    val formScrollState = rememberScrollState()
+    val density = LocalDensity.current
+    val nameFocusRequester = remember { FocusRequester() }
+    val nameBringIntoViewRequester = remember { BringIntoViewRequester() }
+    val toolbarTitle by remember(formScrollState, density) {
+        derivedStateOf {
+            if (formScrollState.value > with(density) { 72.dp.roundToPx() }) title else null
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())
-            .padding(horizontal = WalletDimens.screenPadding).padding(top = 16.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text(title, color = colors.textPrimary,
-                style = MaterialTheme.typography.displayLarge.copy(fontSize = 30.sp, lineHeight = 36.sp),
-                fontWeight = FontWeight.Bold)
-            FormCardPreview(draft, imageFile)
-            FormSectionTitle("卡片信息")
-            GlassSurface(Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth()) {
-                    FormTextField("名称", draft.name, "例如：星巴克会员卡", Modifier.testTag("form_name"),
-                        error = draft.nameError) { value ->
-                        onDraftChange(draft.copy(name = value,
-                            nameError = if (value.isNotBlank()) null else draft.nameError))
-                    }
-                    HorizontalDivider(color = colors.divider)
-                    Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("类别", Modifier.padding(horizontal = 16.dp), color = colors.textSecondary,
-                            style = MaterialTheme.typography.bodyMedium)
-                        Row(Modifier.selectableGroup().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    }
+
+    LaunchedEffect(draft.nameError) {
+        if (draft.nameError != null) {
+            runCatching { nameFocusRequester.requestFocus() }
+            delay(90)
+            runCatching { nameBringIntoViewRequester.bringIntoView() }
+            delay(100)
+            val toolbarClearance = with(density) { 72.dp.roundToPx() }
+            formScrollState.animateScrollTo(
+                (formScrollState.value - toolbarClearance).coerceAtLeast(0)
+            )
+        }
+    }
+
+    WalletBackdrop(
+        backdropActive = !formScrollState.isScrollInProgress,
+        overlay = {
+            ScrollEdgeScrim(Modifier.align(Alignment.TopCenter))
+            WalletToolbar(
+                onBack = onBack,
+                title = toolbarTitle,
+                actionText = if (saving) "保存中" else "保存",
+                onAction = onSave,
+                actionEnabled = canSave,
+                actionTestTag = "form_save",
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = WalletSpacing.lg)
+            )
+        }
+    ) {
+        Box(Modifier.fillMaxSize().imePadding()) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(formScrollState)
+                    .padding(horizontal = WalletSpacing.lg)
+            ) {
+                Spacer(Modifier.height(64.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.displayLarge,
+                    color = colors.textPrimary
+                )
+                Spacer(Modifier.height(WalletSpacing.xs))
+                Text(
+                    text = supporting,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary
+                )
+                Spacer(Modifier.height(WalletSpacing.xl))
+
+                FormCardPreview(draft, imageFile)
+
+                Spacer(Modifier.height(WalletSpacing.xxl))
+                SectionHeader("卡片信息")
+                Column(verticalArrangement = Arrangement.spacedBy(WalletSpacing.md)) {
+                    WalletTextField(
+                        label = "名称",
+                        value = draft.name,
+                        placeholder = "例如：星巴克会员卡",
+                        onValueChange = { value ->
+                            onDraftChange(
+                                draft.copy(
+                                    name = value,
+                                    nameError = if (value.isNotBlank()) null else draft.nameError
+                                )
+                            )
+                        },
+                        modifier = Modifier.testTag("form_name"),
+                        error = draft.nameError,
+                        focusRequester = nameFocusRequester,
+                        bringIntoViewRequester = nameBringIntoViewRequester
+                    )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(WalletSpacing.xs)) {
+                        Text(
+                            "类别",
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .selectableGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             CardCategory.entries.forEach { category ->
-                                val selected = draft.category == category
-                                GlassSurface(shape = CircleShape,
-                                    fill = if (selected) colors.accentButton else colors.glassFill) {
-                                    Box(Modifier.heightIn(min = WalletDimens.touchTarget).clip(CircleShape)
-                                        .selectable(selected, role = Role.RadioButton,
-                                            onClick = { onDraftChange(draft.copy(category = category)) })
-                                        .padding(horizontal = 16.dp, vertical = 12.dp), Alignment.Center) {
-                                        Text(category.label, style = MaterialTheme.typography.bodyMedium,
-                                            color = if (selected) colors.onAccent else colors.textSecondary)
-                                    }
-                                }
+                                ChoiceChip(
+                                    label = category.label,
+                                    selected = draft.category == category,
+                                    onClick = { onDraftChange(draft.copy(category = category)) }
+                                )
                             }
                         }
                     }
-                    HorizontalDivider(color = colors.divider)
-                    FormTextField("卡号", draft.cardNumber, "卡号或会员编号") {
-                        onDraftChange(draft.copy(cardNumber = it))
-                    }
-                    HorizontalDivider(color = colors.divider)
-                    FormTextField("持有人", draft.holder, "持卡人姓名") {
-                        onDraftChange(draft.copy(holder = it))
-                    }
-                    HorizontalDivider(color = colors.divider)
-                    FormTextField("有效期", draft.validUntil, "例如 2027-12-31 或 永久") {
-                        onDraftChange(draft.copy(validUntil = it))
-                    }
-                    HorizontalDivider(color = colors.divider)
-                    FormTextField("备注", draft.notes, "添加备注信息", multiline = true) {
-                        onDraftChange(draft.copy(notes = it))
-                    }
+
+                    WalletTextField(
+                        label = "卡号",
+                        value = draft.cardNumber,
+                        placeholder = "卡号或会员编号",
+                        onValueChange = { onDraftChange(draft.copy(cardNumber = it)) }
+                    )
+                    WalletTextField(
+                        label = "持有人",
+                        value = draft.holder,
+                        placeholder = "持卡人姓名",
+                        onValueChange = { onDraftChange(draft.copy(holder = it)) }
+                    )
+                    WalletTextField(
+                        label = "有效期",
+                        value = draft.validUntil,
+                        placeholder = "例如 2027-12-31 或永久",
+                        onValueChange = { onDraftChange(draft.copy(validUntil = it)) }
+                    )
+                    WalletTextField(
+                        label = "备注",
+                        value = draft.notes,
+                        placeholder = "添加门店、用途或其他说明",
+                        onValueChange = { onDraftChange(draft.copy(notes = it)) },
+                        multiline = true
+                    )
                 }
-            }
-            FormSectionTitle("卡片图片")
-            GlassSurface(Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth()) {
-                    ImageSlot.entries.forEachIndexed { index, slot ->
-                        val front = slot == ImageSlot.FRONT
-                        val label = if (front) "正面" else "背面"
-                        val bitmap = rememberCardImage(imageFile(if (front) draft.frontImage else draft.backImage), 240)
-                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GlassSurface(Modifier.width(64.dp).height(44.dp),
-                                shape = RoundedCornerShape(WalletDimens.controlRadius), fill = colors.glassFillStrong) {
-                                Box(Modifier.fillMaxSize(), Alignment.Center) {
-                                    if (bitmap != null) Image(bitmap, "卡片${label}缩略图", Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Crop)
-                                    else Icon(formCategoryIcon(draft.category), null, tint = colors.textPrimary)
-                                }
-                            }
-                            Text(label, Modifier.weight(1f), color = colors.textPrimary,
-                                style = MaterialTheme.typography.bodyMedium)
-                            GlassSurface(shape = CircleShape, fill = colors.glassFillStrong) {
-                                TextButton(onClick = { onOpenCamera(slot) }, enabled = !importing,
-                                    modifier = Modifier.heightIn(min = WalletDimens.touchTarget)
-                                        .testTag(if (front) "form_camera_front" else "form_camera_back"),
-                                    shape = CircleShape, colors = ButtonDefaults.textButtonColors(
-                                        contentColor = colors.textPrimary, disabledContentColor = colors.textSecondary)) {
-                                    Icon(Icons.Rounded.AddAPhoto, null, Modifier.size(16.dp))
-                                    Text("拍照", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium)
-                                }
-                            }
-                            GlassSurface(shape = CircleShape, fill = colors.glassFillStrong) {
-                                TextButton(onClick = { onPickGallery(slot) }, enabled = !importing,
-                                    modifier = Modifier.heightIn(min = WalletDimens.touchTarget)
-                                        .testTag(if (front) "form_gallery_front" else "form_gallery_back"),
-                                    shape = CircleShape, colors = ButtonDefaults.textButtonColors(
-                                        contentColor = colors.textPrimary, disabledContentColor = colors.textSecondary)) {
-                                    Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(16.dp))
-                                    Text("相册", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium)
-                                }
-                            }
-                        }
-                        if (index == 0) HorizontalDivider(color = colors.divider)
-                    }
-                }
-            }
-            if (importing) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp),
-                color = colors.accent, trackColor = colors.glassFillStrong)
-            FormSectionTitle("卡面主题")
-            GlassSurface(Modifier.fillMaxWidth(), contentPadding = PaddingValues(WalletDimens.itemSpacing)) {
-                Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    CardTheme.entries.forEach { theme ->
-                        val selected = draft.theme == theme
-                        Box(Modifier.size(48.dp).selectable(selected, role = Role.RadioButton,
-                            onClick = { onDraftChange(draft.copy(theme = theme)) })
-                            .semantics { contentDescription = theme.label }, Alignment.Center) {
-                            Box(Modifier.size(40.dp).clip(CircleShape)
-                                .background(Brush.linearGradient(theme.palette().gradient))
-                                .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onPrimary, CircleShape)
-                                    else Modifier), Alignment.Center) {
-                                if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.onPrimary)
-                            }
+
+                Spacer(Modifier.height(WalletSpacing.xxl))
+                SectionHeader("卡片图片", supporting = "正面用于卡面展示，背面也会一并加密。")
+                GroupedSurface(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth()) {
+                        ImageSlot.entries.forEachIndexed { index, slot ->
+                            if (index > 0) ListDivider(startPadding = 16)
+                            ImageSlotRow(
+                                slot = slot,
+                                draft = draft,
+                                imageFile = imageFile,
+                                importing = importing,
+                                onOpenCamera = onOpenCamera,
+                                onPickGallery = onPickGallery
+                            )
                         }
                     }
                 }
+                if (importing) {
+                    Spacer(Modifier.height(WalletSpacing.sm))
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().height(2.dp),
+                        color = colors.accent,
+                        trackColor = colors.divider
+                    )
+                }
+
+                Spacer(Modifier.height(WalletSpacing.xxl))
+                SectionHeader("卡面主题")
+                GroupedSurface(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectableGroup()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(vertical = 14.dp, horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CardTheme.entries.forEach { theme ->
+                            ThemeSwatch(
+                                theme = theme,
+                                selected = draft.theme == theme,
+                                onClick = { onDraftChange(draft.copy(theme = theme)) }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(WalletSpacing.xxl))
+                Text(
+                    text = "所有字段都可以稍后修改。保存后卡片会立即加入手风琴卡堆。",
+                    color = colors.textTertiary,
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(WalletSpacing.xxl))
             }
-            Box(Modifier.fillMaxWidth().height(54.dp).testTag("form_save")
-                .semantics { contentDescription = "保存卡片" }
-                .clip(RoundedCornerShape(WalletDimens.controlRadius))
-                .background(if (canSave) Brush.linearGradient(listOf(colors.accentButton, colors.accentButton))
-                    else Brush.linearGradient(listOf(colors.glassFillStrong, colors.glassFillStrong)))
-                .clickable(enabled = canSave, role = Role.Button, onClick = onSave), Alignment.Center) {
-                if (saving) CircularProgressIndicator(Modifier.size(22.dp),
-                    color = colors.onAccent, strokeWidth = 2.dp)
-                else Text("保存卡片", style = MaterialTheme.typography.labelLarge,
-                    color = if (canSave) colors.onAccent else colors.textTertiary)
-            }
+
         }
     }
 }
 
 @Composable
-private fun FormSectionTitle(title: String) {
+private fun ImageSlotRow(
+    slot: ImageSlot,
+    draft: CardDraft,
+    imageFile: (String?) -> File?,
+    importing: Boolean,
+    onOpenCamera: (ImageSlot) -> Unit,
+    onPickGallery: (ImageSlot) -> Unit
+) {
     val colors = LocalWalletColors.current
-    Text(title, Modifier.padding(top = 8.dp), color = colors.textPrimary,
-        style = MaterialTheme.typography.titleMedium)
+    val front = slot == ImageSlot.FRONT
+    val label = if (front) "正面" else "背面"
+    val bitmap = rememberCardImage(imageFile(if (front) draft.frontImage else draft.backImage), 240)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .width(62.dp)
+                .height(44.dp)
+                .clip(WalletShapes.small)
+                .background(colors.surfacePressed)
+                .border(1.dp, colors.divider, WalletShapes.small),
+            contentAlignment = Alignment.Center
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = "${label}卡面预览",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Icon(
+                    imageVector = if (front) Icons.Rounded.AddAPhoto else Icons.Rounded.PhotoLibrary,
+                    contentDescription = null,
+                    tint = colors.textTertiary,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(label, color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (bitmap == null) "未添加" else "已加密保存",
+                color = if (bitmap == null) colors.textTertiary else colors.success,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        PhotoAction(
+            icon = Icons.Rounded.AddAPhoto,
+            contentDescription = if (front) "拍摄正面" else "拍摄背面",
+            testTag = if (front) "form_camera_front" else "form_camera_back",
+            enabled = !importing,
+            onClick = { onOpenCamera(slot) }
+        )
+        PhotoAction(
+            icon = Icons.Rounded.PhotoLibrary,
+            contentDescription = if (front) "从相册选择正面" else "从相册选择背面",
+            testTag = if (front) "form_gallery_front" else "form_gallery_back",
+            enabled = !importing,
+            onClick = { onPickGallery(slot) }
+        )
+    }
 }
 
 @Composable
-private fun FormTextField(
-    label: String,
-    value: String,
-    placeholder: String,
-    modifier: Modifier = Modifier,
-    error: String? = null,
-    multiline: Boolean = false,
-    onValueChange: (String) -> Unit
+private fun PhotoAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    testTag: String,
+    enabled: Boolean,
+    onClick: () -> Unit
 ) {
     val colors = LocalWalletColors.current
-    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
-        OutlinedTextField(value = value, onValueChange = onValueChange,
-            modifier = modifier.fillMaxWidth(), singleLine = !multiline, minLines = if (multiline) 3 else 1,
-            placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyMedium) },
-            textStyle = MaterialTheme.typography.bodyLarge,
-            keyboardOptions = KeyboardOptions.Default.copy(keyboardType = KeyboardType.Text),
-            isError = error != null, shape = RoundedCornerShape(WalletDimens.controlRadius),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = colors.textPrimary, unfocusedTextColor = colors.textPrimary,
-                errorTextColor = colors.textPrimary,
-                focusedContainerColor = colors.glassFill, unfocusedContainerColor = Color.Transparent,
-                errorContainerColor = Color.Transparent, focusedBorderColor = colors.glassBorder,
-                unfocusedBorderColor = colors.glassBorder, errorBorderColor = colors.danger,
-                cursorColor = colors.accent, errorCursorColor = colors.accent,
-                focusedPlaceholderColor = colors.textSecondary, unfocusedPlaceholderColor = colors.textSecondary,
-                errorPlaceholderColor = colors.textSecondary))
-        if (error != null) Text(error, color = colors.danger, style = MaterialTheme.typography.bodySmall)
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val focused by source.collectIsFocusedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 700f),
+        label = "photo-action"
+    )
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(
+                interactionSource = source,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClickLabel = contentDescription,
+                onClick = onClick
+            )
+            .testTag(testTag)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(colors.surfacePressed)
+                .border(
+                    if (focused) 2.dp else 1.dp,
+                    if (focused) colors.accent else colors.divider,
+                    CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (enabled) colors.textPrimary else colors.textTertiary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeSwatch(
+    theme: CardTheme,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = LocalWalletColors.current
+    val palette = theme.palette()
+    Box(
+        modifier = Modifier
+            .width(58.dp)
+            .heightIn(min = 64.dp)
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onClick
+            )
+            .semantics {
+                contentDescription = theme.label
+                stateDescription = if (selected) "已选择" else "未选择"
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(palette.gradient))
+                    .border(2.dp, if (selected) colors.accent else Color.White.copy(alpha = 0.18f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selected) {
+                    Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = palette.onCard,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Text(
+                theme.label,
+                color = if (selected) colors.accent else colors.textSecondary,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
     }
 }
 
 @Composable
 private fun FormCardPreview(draft: CardDraft, imageFile: (String?) -> File?) {
-    val colors = LocalWalletColors.current
     val palette = draft.theme.palette()
     val image = rememberCardImage(imageFile(draft.frontImage), 720)
-    GlassSurface(Modifier.fillMaxWidth(), contentPadding = PaddingValues(1.dp)) {
-        Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(WalletDimens.glassRadius))
-            .background(Brush.linearGradient(palette.gradient))) {
-            if (image != null) Image(image, "卡片正面预览", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)))))
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                listOf(colors.glassSheen, Color.Transparent, Color.Transparent))))
-            Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(draft.category.label, Modifier.background(Color.Black.copy(alpha = 0.65f), CircleShape)
-                        .padding(horizontal = 12.dp, vertical = 6.dp), color = palette.onCard,
-                        style = MaterialTheme.typography.labelMedium)
-                    Icon(formCategoryIcon(draft.category), null, tint = palette.onCardSecondary)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(draft.name.ifBlank { "卡片名称" }, color = palette.onCard,
-                        style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (draft.cardNumber.isNotBlank()) Text("•••• ${draft.cardNumber.trim().takeLast(4)}",
-                        color = palette.onCardSecondary, style = MaterialTheme.typography.labelLarge)
-                }
-            }
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(208.dp)
+            .clip(shape)
+            .background(Brush.linearGradient(palette.gradient))
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.24f),
+                        Color.White.copy(alpha = 0.05f),
+                        Color.Black.copy(alpha = 0.20f)
+                    )
+                ),
+                shape
+            )
+    ) {
+        if (image != null) {
+            Image(image, "卡片正面预览", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0f to Color.Transparent,
+                            0.42f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.64f)
+                        )
+                    )
+                )
+        )
+        Text(
+            text = draft.category.label,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 18.dp, top = 16.dp)
+                .background(Color.Black.copy(alpha = 0.24f), CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                .padding(horizontal = 9.dp, vertical = 3.dp),
+            color = palette.onCardSecondary,
+            style = MaterialTheme.typography.labelSmall
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 14.dp, end = 16.dp)
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.20f))
+                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = draft.name.takeIf { it.isNotBlank() }?.let {
+                    String(Character.toChars(it.codePointAt(0)))
+                } ?: "卡",
+                color = palette.onCard,
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 18.dp, end = 18.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text(
+                text = draft.name.ifBlank { "卡片名称" },
+                color = palette.onCard,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = draft.cardNumber.takeIf { it.isNotBlank() }?.let { number ->
+                    "•••• ${number.trim().takeLast(4)}"
+                } ?: "填写卡号后显示尾号",
+                color = palette.onCardSecondary,
+                style = MaterialTheme.typography.labelMedium
+            )
         }
     }
-}
-
-private fun formCategoryIcon(category: CardCategory) = when (category) {
-    CardCategory.MEMBERSHIP -> Icons.Rounded.CardMembership
-    CardCategory.TICKET -> Icons.Rounded.ConfirmationNumber
-    CardCategory.PAYMENT -> Icons.Rounded.CreditCard
-    CardCategory.ID -> Icons.Rounded.Badge
-    CardCategory.OTHER -> Icons.Rounded.Style
 }

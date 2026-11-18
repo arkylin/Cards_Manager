@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="wallet_background">#050506</color>
+    <color name="wallet_background">#08090B</color>
     <color name="launcher_background">#0B0B10</color>
 </resources>

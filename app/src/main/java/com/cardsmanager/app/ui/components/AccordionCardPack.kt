@@ -2,7 +2,7 @@ package com.cardsmanager.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -68,13 +68,14 @@ fun AccordionCardPack(
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         flipped = !flipped
     }
-    Column(modifier.testTag("card_stack"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier.testTag("card_stack"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         cards.forEachIndexed { index, card ->
             key(card.id) {
                 val expanded = card.id == selectedId
                 val viewportHeight by animateDpAsState(
                     if (expanded) WalletDimens.cardHeight else WalletDimens.cardPeek,
-                    animationSpec = tween(280), label = "card-viewport"
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f),
+                    label = "card-viewport"
                 )
                 Column {
                     Box(Modifier.fillMaxWidth().height(viewportHeight).clipToBounds()) {
@@ -121,7 +122,12 @@ fun AccordionCardPack(
                                     .semantics { contentDescription = "下拉切换下一张卡片" },
                                 contentAlignment = Alignment.BottomCenter
                             ) {
-                                GlassSurface(Modifier.padding(bottom = 6.dp).size(44.dp, 12.dp), shape = CircleShape, fill = Color.Black.copy(alpha = 0.25f)) {
+                                GlassSurface(
+                                    Modifier.padding(bottom = 6.dp).size(44.dp, 14.dp),
+                                    shape = CircleShape,
+                                    fill = Color.Black.copy(alpha = 0.28f),
+                                    elevation = 2.dp
+                                ) {
                                     Box(Modifier.align(Alignment.Center).size(24.dp, 3.dp)
                                         .background(Color.White.copy(alpha = 0.55f), CircleShape))
                                 }
@@ -130,12 +136,14 @@ fun AccordionCardPack(
                     }
                     AnimatedVisibility(
                         visible = expanded,
-                        enter = expandVertically(tween(280)) + fadeIn(tween(280)),
-                        exit = shrinkVertically(tween(280)) + fadeOut(tween(280))
+                        enter = expandVertically(spring(dampingRatio = 0.88f, stiffness = 340f)) +
+                            fadeIn(spring(dampingRatio = 0.9f, stiffness = 420f)),
+                        exit = shrinkVertically(spring(dampingRatio = 0.92f, stiffness = 420f)) +
+                            fadeOut(spring(dampingRatio = 0.92f, stiffness = 500f))
                     ) {
                         ExpandedCardPanel(card = card, onBarcode = { flip() },
                             onCopy = { onCopy(card) }, onEdit = { onEdit(card) }, onDelete = { onDelete(card) },
-                            modifier = Modifier.padding(top = 10.dp))
+                            modifier = Modifier.padding(top = 2.dp))
                     }
                 }
             }
