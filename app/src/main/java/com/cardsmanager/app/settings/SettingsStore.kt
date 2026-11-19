@@ -41,6 +41,9 @@ class SettingsStore(context: Context) {
     )
         private set
 
+    var stackCards by mutableStateOf(prefs.getBoolean(KEY_STACK_CARDS, true))
+        private set
+
     var lockTimeout by mutableStateOf(
         LockTimeout.entries.firstOrNull { it.seconds == prefs.getInt(KEY_LOCK_TIMEOUT, -1) }
             ?: LockTimeout.THIRTY_SECONDS
@@ -57,6 +60,11 @@ class SettingsStore(context: Context) {
         prefs.edit().putString(KEY_THEME_STYLE, style.storageName).apply()
     }
 
+    fun updateStackCards(enabled: Boolean) {
+        stackCards = enabled
+        prefs.edit().putBoolean(KEY_STACK_CARDS, enabled).apply()
+    }
+
     fun updateLockTimeout(timeout: LockTimeout) {
         lockTimeout = timeout
         prefs.edit().putInt(KEY_LOCK_TIMEOUT, timeout.seconds).apply()
@@ -66,6 +74,7 @@ class SettingsStore(context: Context) {
         private const val PREFS = "wallet_settings"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_THEME_STYLE = "theme_style"
+        private const val KEY_STACK_CARDS = "stack_cards"
         private const val KEY_LOCK_TIMEOUT = "lock_timeout_seconds"
     }
 }

@@ -59,7 +59,8 @@ fun HomeScreen(
     onExpandedChange: (String?) -> Unit,
     onAdd: () -> Unit,
     onSettings: () -> Unit,
-    onEdit: (CardRecord) -> Unit
+    onEdit: (CardRecord) -> Unit,
+    stacked: Boolean = true
 ) {
     val homeScrollState = rememberScrollState()
 
@@ -110,7 +111,8 @@ fun HomeScreen(
                         imageFile = imageFile,
                         expandedCardId = expandedCardId,
                         onExpandedChange = onExpandedChange,
-                        onEdit = onEdit
+                        onEdit = onEdit,
+                        stacked = stacked
                     )
                 }
             }

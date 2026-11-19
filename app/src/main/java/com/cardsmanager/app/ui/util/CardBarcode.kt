@@ -6,6 +6,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.cardsmanager.app.model.CardCategory
+import com.cardsmanager.app.model.CardRecord
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
@@ -18,6 +19,13 @@ enum class CardBarcodeFormat { CODE_128, QR_CODE }
 
 fun barcodeFormatFor(category: CardCategory): CardBarcodeFormat =
     if (category == CardCategory.TICKET) CardBarcodeFormat.QR_CODE else CardBarcodeFormat.CODE_128
+
+fun resolveBarcodeFormat(category: CardCategory, explicit: String?): CardBarcodeFormat =
+    when (CardRecord.normalizeBarcodeFormat(explicit)) {
+        CardRecord.BARCODE_FORMAT_CODE_128 -> CardBarcodeFormat.CODE_128
+        CardRecord.BARCODE_FORMAT_QR_CODE -> CardBarcodeFormat.QR_CODE
+        else -> barcodeFormatFor(category)
+    }
 
 fun encodeCardBarcodeMatrix(
     payload: String,

@@ -71,6 +71,25 @@ class CardJsonCodecTest {
     }
 
     @Test
+    fun barcodeFormatRoundTripsAndLegacyPayloadStaysAutomatic() {
+        val card = CardRecord(
+            id = "barcode",
+            name = "Barcode",
+            barcodeFormat = CardRecord.BARCODE_FORMAT_QR_CODE
+        )
+
+        val decoded = CardJsonCodec.decode(CardJsonCodec.encode(listOf(card))).cards.single()
+
+        assertEquals(CardRecord.BARCODE_FORMAT_QR_CODE, decoded.barcodeFormat)
+
+        val legacy = CardRecord(id = "legacy-format", name = "Legacy format")
+        val legacyDecoded =
+            CardJsonCodec.decode(CardJsonCodec.encode(listOf(legacy))).cards.single()
+
+        assertNull(legacyDecoded.barcodeFormat)
+    }
+
+    @Test
     fun malformedCropIsIgnoredButCardSurvives() {
         val payload = JSONObject()
             .put("version", 1)

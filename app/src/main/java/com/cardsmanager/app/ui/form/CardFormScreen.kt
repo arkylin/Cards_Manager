@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cardsmanager.app.model.CardCategory
 import com.cardsmanager.app.model.CardDraft
+import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.model.CardTheme
 import com.cardsmanager.app.model.ImageSlot
 import com.cardsmanager.app.ui.components.CardImageViewer
@@ -269,6 +270,39 @@ fun CardFormScreen(
                         placeholder = "卡号或会员编号",
                         onValueChange = { onDraftChange(draft.copy(cardNumber = it)) }
                     )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(WalletSpacing.xs)) {
+                        Text(
+                            "条码类型",
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .selectableGroup()
+                                .testTag("form_barcode_format"),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            BarcodeFormatOption.entries.forEach { option ->
+                                ChoiceChip(
+                                    label = option.label,
+                                    selected = draft.barcodeFormat == option.value,
+                                    onClick = {
+                                        onDraftChange(draft.copy(barcodeFormat = option.value))
+                                    },
+                                    modifier = Modifier.testTag(option.testTag)
+                                )
+                            }
+                        }
+                        Text(
+                            "自动按类别选择：票务类用二维码，其余用 Code 128。",
+                            color = colors.textTertiary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
                     WalletTextField(
                         label = "持有人",
                         value = draft.holder,
@@ -400,6 +434,16 @@ fun CardFormScreen(
             onDismiss = { confirmDelete = false }
         )
     }
+}
+
+private enum class BarcodeFormatOption(
+    val value: String?,
+    val label: String,
+    val testTag: String
+) {
+    AUTO(null, "自动", "form_barcode_auto"),
+    CODE_128(CardRecord.BARCODE_FORMAT_CODE_128, "条形码", "form_barcode_code128"),
+    QR_CODE(CardRecord.BARCODE_FORMAT_QR_CODE, "二维码", "form_barcode_qr")
 }
 
 @Composable

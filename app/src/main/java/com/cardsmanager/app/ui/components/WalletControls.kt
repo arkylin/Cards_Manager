@@ -4,12 +4,16 @@ package com.cardsmanager.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +26,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -75,6 +81,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.input.pointer.pointerInput
 import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletDimens
+import com.cardsmanager.app.ui.theme.WalletMotion
 import com.cardsmanager.app.ui.theme.WalletShapes
 import com.cardsmanager.app.ui.theme.WalletSpacing
 import com.cardsmanager.app.ui.theme.rememberReduceMotion
@@ -390,22 +397,40 @@ fun WalletSwitch(
     contentDescription: String? = null
 ) {
     val colors = LocalWalletColors.current
+    val reduceMotion = rememberReduceMotion()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val focused by source.collectIsFocusedAsState()
+    val hovered by source.collectIsHoveredAsState()
+    val thumbSize = WalletSpacing.xl
+    val trackWidth = WalletDimens.touchTarget
+    val trackHeight = thumbSize + WalletSpacing.xxs
+    val thumbInset = (trackHeight - thumbSize) / 2
     val track by animateColorAsState(
-        targetValue = if (checked && enabled) colors.switchTrack else colors.surfacePressed,
-        animationSpec = androidx.compose.animation.core.tween(160),
+        targetValue = if (checked) colors.accent else colors.surfacePressed,
+        animationSpec = if (reduceMotion) snap() else WalletMotion.quickFade(),
         label = "switch-track"
     )
+    val thumb by animateColorAsState(
+        targetValue = if (checked) colors.onAccent else if (colors.dark) colors.textPrimary else colors.surfaceHigh,
+        animationSpec = if (reduceMotion) snap() else WalletMotion.quickFade(),
+        label = "switch-thumb-color"
+    )
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 22.dp else 2.dp,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 650f),
+        targetValue = if (checked) trackWidth - thumbSize - thumbInset else thumbInset,
+        animationSpec = if (reduceMotion) snap() else WalletMotion.springy(),
         label = "switch-thumb"
+    )
+    val thumbScale by animateFloatAsState(
+        targetValue = if (pressed && enabled && !reduceMotion) WalletMotion.PressedScale else 1f,
+        animationSpec = if (reduceMotion) snap() else WalletMotion.springy(),
+        label = "switch-press"
     )
     Box(
         modifier = modifier
-            .size(WalletDimens.touchTarget)
+            .size(width = WalletDimens.toolbarHeight, height = WalletDimens.touchTarget)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+            .hoverable(source, enabled = enabled)
             .toggleable(
                 value = checked,
                 interactionSource = source,
@@ -422,23 +447,38 @@ fun WalletSwitch(
     ) {
         Box(
             Modifier
-                .size(width = 51.dp, height = 31.dp)
-                .clip(CircleShape)
-                .background(track)
+                .size(width = trackWidth + WalletSpacing.xs, height = trackHeight + WalletSpacing.xs)
+                .background(if ((hovered || pressed) && enabled) colors.accentSoft else Color.Transparent, CircleShape)
                 .border(
-                    if (focused) 2.dp else 0.dp,
+                    if (focused) WalletDimens.controlElevation else 0.dp,
                     if (focused) colors.accent else Color.Transparent,
                     CircleShape
-                )
+                ),
+            contentAlignment = Alignment.Center
         ) {
             Box(
                 Modifier
-                    .padding(top = 2.dp)
-                    .size(27.dp)
-                    .graphicsLayer { translationX = thumbOffset.toPx() }
-                    .shadow(2.dp, CircleShape)
-                    .background(Color.White, CircleShape)
-            )
+                    .size(width = trackWidth, height = trackHeight)
+                    .background(track, CircleShape)
+                    .border(WalletDimens.hairline, colors.divider, CircleShape)
+            ) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .offset { IntOffset(thumbOffset.roundToPx(), 0) }
+                        .size(thumbSize)
+                        .graphicsLayer { scaleX = thumbScale; scaleY = thumbScale }
+                        .shadow(
+                            WalletDimens.controlElevation,
+                            CircleShape,
+                            ambientColor = colors.controlShadow,
+                            spotColor = colors.controlShadow
+                        )
+                        .background(thumb, CircleShape)
+                        .padding(WalletDimens.hairline)
+                        .border(WalletDimens.hairline, colors.surfaceHigh.copy(alpha = 0.6f), CircleShape)
+                )
+            }
         }
     }
 }

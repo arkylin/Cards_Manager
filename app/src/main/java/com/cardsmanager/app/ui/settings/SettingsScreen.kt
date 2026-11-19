@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.CircularProgressIndicator
@@ -66,6 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -388,6 +390,42 @@ fun SettingsScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                             }
+                        }
+                        ListDivider(startPadding = 0)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(WalletSpacing.sm)
+                        ) {
+                            Box(
+                                Modifier.size(WalletSpacing.xxl)
+                                    .background(colors.accentSoft, WalletShapes.small),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Layers,
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(WalletDimens.iconSize)
+                                )
+                            }
+                            Column(
+                                Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(WalletSpacing.xxs)
+                            ) {
+                                Text("卡片堆叠", color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    "开启手风琴堆叠；关闭后平铺显示",
+                                    color = colors.textSecondary,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            WalletSwitch(
+                                checked = settings.stackCards,
+                                onCheckedChange = settings::updateStackCards,
+                                contentDescription = "卡片堆叠",
+                                modifier = Modifier.testTag("settings_stack_cards")
+                            )
                         }
                     }
                 }

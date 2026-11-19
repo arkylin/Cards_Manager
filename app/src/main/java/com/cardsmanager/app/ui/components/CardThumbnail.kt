@@ -65,7 +65,10 @@ fun CardThumbnail(card: CardRecord, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun BoxScope.CardBackground(card: CardRecord, imageFile: (String?) -> File?) {
+internal fun BoxScope.CardBackground(
+    card: CardRecord,
+    imageFile: (String?) -> File?
+) {
     val palette = card.theme.palette()
     val image = rememberCardImage(
         imageFile(card.frontImage),

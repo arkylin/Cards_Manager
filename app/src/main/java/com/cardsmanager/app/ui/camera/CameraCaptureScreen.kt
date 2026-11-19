@@ -79,6 +79,9 @@ private val CameraBackground = Color(0xFF0B0B0F)
 private val CameraAccent = Color(0xFF7B6CFF)
 private val CameraScrim = Color(0xB8000000)
 
+private const val ANALYSIS_INTERVAL_MS = 160L
+private const val ANALYSIS_MAX_EDGE = 360
+
 private data class CameraError(
     val title: String,
     val message: String,
@@ -222,19 +225,21 @@ private fun CameraContent(
                 var lastAnalysisAt = 0L
                 imageAnalysis.setAnalyzer(analysisExecutor) { proxy ->
                     try {
-                        val now = SystemClock.elapsedRealtime()
-                        if (now - lastAnalysisAt >= 450L) {
-                            lastAnalysisAt = now
-                            val gray = GrayImages.fromYPlane(proxy, 480)
-                            val detected = CardQuadDetector.detect(gray)
-                            mainExecutor.execute {
-                                if (session.alive.get()) {
-                                    liveQuad = detected
-                                        ?.takeIf { it.confidence >= 0.55f }
-                                        ?.quad
-                                        ?.takeIf { abs(it.signedArea()) in 0.06f..0.80f }
-                                    frameWidth = gray.width
-                                    frameHeight = gray.height
+                        if (session.alive.get()) {
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - lastAnalysisAt >= ANALYSIS_INTERVAL_MS) {
+                                lastAnalysisAt = now
+                                val gray = GrayImages.fromYPlane(proxy, ANALYSIS_MAX_EDGE)
+                                val detected = CardQuadDetector.detect(gray)
+                                mainExecutor.execute {
+                                    if (session.alive.get()) {
+                                        liveQuad = detected
+                                            ?.takeIf { it.confidence >= 0.55f }
+                                            ?.quad
+                                            ?.takeIf { abs(it.signedArea()) in 0.06f..0.80f }
+                                        frameWidth = gray.width
+                                        frameHeight = gray.height
+                                    }
                                 }
                             }
                         }

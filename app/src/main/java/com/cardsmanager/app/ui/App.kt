@@ -511,7 +511,8 @@ private fun WalletSession(
                 onExpandedChange = { expandedCardId = it },
                 onAdd = { startAdd() },
                 onSettings = { navigator.push(AppScreen.Settings) },
-                onEdit = { card -> startEdit(card.id) }
+                onEdit = { card -> startEdit(card.id) },
+                stacked = settings.stackCards
             )
 
             AppScreen.Settings -> SettingsScreen(

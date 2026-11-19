@@ -5,6 +5,7 @@ data class CardRecord(
     val name: String,
     val category: CardCategory = CardCategory.MEMBERSHIP,
     val cardNumber: String? = null,
+    val barcodeFormat: String? = null,
     val holder: String? = null,
     val validUntil: String? = null,
     val notes: String? = null,
@@ -23,4 +24,17 @@ data class CardRecord(
             val tail = digits.takeLast(4)
             return "•••• $tail"
         }
+
+    companion object {
+        const val BARCODE_FORMAT_CODE_128 = "CODE_128"
+        const val BARCODE_FORMAT_QR_CODE = "QR_CODE"
+
+        /** Keeps only the supported explicit formats; anything else means automatic. */
+        fun normalizeBarcodeFormat(value: String?): String? =
+            when (value?.trim()?.uppercase()) {
+                BARCODE_FORMAT_CODE_128 -> BARCODE_FORMAT_CODE_128
+                BARCODE_FORMAT_QR_CODE -> BARCODE_FORMAT_QR_CODE
+                else -> null
+            }
+    }
 }
