@@ -127,6 +127,8 @@ jobs:
         with:
           name: cards-manager-release
           path: dist/*
+          # 构建产物（Actions artifact）只保留 3 天
+          retention-days: 3
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
@@ -136,7 +138,9 @@ jobs:
           body: |
             卡包 ${{ steps.version.outputs.version }}（versionCode ${{ steps.version.outputs.code }}）
 
-            - 标准 1.586 卡片比例，顶部对齐；折叠卡只露名称行，下方卡覆盖上方卡，点击后完整展开
+            > 资源有效期 3 天：过期后旧版本自动清理，只保留最新一个 Release 与其 APK。
+
+            - 标准 1.586 卡片比例，顶部对齐；折叠卡只露名称行，下方卡覆盖上方卡，点击后完整展开；折叠时最后一张卡保持完整显示
             - 卡片左右双向翻转，整张卡面跟手 3D 旋转；正反面都可编辑，浅色卡背面改为深色衬底
             - 正反面全屏查看保留“裁切后 / 原图”选择；首页可关闭卡堆改为平铺
             - 编辑表单新增自动 / Code 128 / 二维码选择，随卡片和 ZIP 备份保存
@@ -152,3 +156,20 @@ jobs:
             dist/*.apk
             dist/SHA256SUMS.txt
           fail_on_unmatched_files: true
+
+  prune:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Prune expired releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TTL_DAYS: '3'
+        run: |
+          set -euo pipefail
+          chmod +x .github/scripts/prune-releases.sh
+          bash .github/scripts/prune-releases.sh

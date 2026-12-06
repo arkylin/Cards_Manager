@@ -1,0 +1,42 @@
+name: Release Expiry
+
+on:
+  schedule:
+    # 每天 03:17 UTC 清理一次（避开整点高峰）
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      ttl_days:
+        description: 资源有效期（天）
+        required: false
+        default: '3'
+      dry_run:
+        description: 只打印将要删除的版本，不实际删除
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-expiry
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Prune expired releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TTL_DAYS: ${{ github.event.inputs.ttl_days || '3' }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: |
+          set -euo pipefail
+          chmod +x .github/scripts/prune-releases.sh
+          bash .github/scripts/prune-releases.sh
