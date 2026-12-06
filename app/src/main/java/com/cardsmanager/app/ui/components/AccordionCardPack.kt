@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -84,8 +85,10 @@ fun AccordionCardPack(
             cards.forEachIndexed { index, card ->
                 key(card.id) {
                     val expanded = if (stacked) card.id == selectedId else true
+                    val lastCard = stacked && index == cards.lastIndex
+                    val fullHeight = expanded || lastCard
                     val viewportHeight by animateDpAsState(
-                        targetValue = if (stacked && !expanded) itemPeek else cardHeight,
+                        targetValue = if (stacked && !fullHeight) itemPeek else cardHeight,
                         animationSpec = if (reduceMotion) {
                             snap()
                         } else {
@@ -116,12 +119,12 @@ fun AccordionCardPack(
                                 onSelect = { if (stacked) select(card.id) },
                                 onEdit = { onEdit(card) },
                                 cardHeight = cardHeight,
-                                stackLabel = if (stacked && expanded && card.frontImage != null) card.name else null,
+                                stackLabel = if (stacked && fullHeight && card.frontImage != null) card.name else null,
                                 modifier = Modifier.fillMaxWidth()
                                     .wrapContentHeight(Alignment.Top, unbounded = true)
                                     .requiredHeight(cardHeight)
                             )
-                            if (stacked && !expanded && card.frontImage != null) {
+                            if (stacked && !fullHeight && card.frontImage != null) {
                                 StackCardName(
                                     name = card.name,
                                     modifier = Modifier
@@ -137,6 +140,9 @@ fun AccordionCardPack(
                                 )
                             }
                         }
+                    }
+                    if (stacked && expanded && index < cards.lastIndex) {
+                        Spacer(Modifier.height(overlap * 2))
                     }
                 }
             }
