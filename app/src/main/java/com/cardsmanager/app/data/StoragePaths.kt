@@ -10,6 +10,10 @@ class StoragePaths(context: Context) {
     val cardsNewFile: File = File(filesDir, "cards.enc.new")
     val cardsBackupFile: File = File(filesDir, "cards.enc.bak")
     val cardsCorruptFile: File = File(filesDir, "cards.enc.corrupt")
+    val otpFile: File = File(filesDir, "otp.enc")
+    val otpNewFile: File = File(filesDir, "otp.enc.new")
+    val otpBackupFile: File = File(filesDir, "otp.enc.bak")
+    val otpCorruptFile: File = File(filesDir, "otp.enc.corrupt")
     val imagesDir: File = File(filesDir, "images")
     val importsDir: File = File(cacheDir, "imports")
 

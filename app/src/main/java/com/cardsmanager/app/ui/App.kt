@@ -1,6 +1,8 @@
 package com.cardsmanager.app.ui
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
@@ -10,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,10 +58,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.cardsmanager.app.data.CardRepository
+import com.cardsmanager.app.data.OtpRepository
 import com.cardsmanager.app.data.StoragePaths
 import com.cardsmanager.app.data.WalletExporter
 import com.cardsmanager.app.model.CardDraft
 import com.cardsmanager.app.model.ImageSlot
+import com.cardsmanager.app.model.OtpDraft
+import com.cardsmanager.app.otp.OtpAuthUri
 import com.cardsmanager.app.navigation.AppNavigator
 import com.cardsmanager.app.navigation.NavigationDirection
 import com.cardsmanager.app.navigation.AppScreen
@@ -76,6 +83,7 @@ import com.cardsmanager.app.settings.LauncherIconController
 import com.cardsmanager.app.settings.SettingsStore
 import com.cardsmanager.app.settings.ThemeStyle
 import com.cardsmanager.app.state.CardStore
+import com.cardsmanager.app.state.OtpStore
 import com.cardsmanager.app.ui.camera.CameraCaptureScreen
 import com.cardsmanager.app.ui.camera.CropReviewScreen
 import com.cardsmanager.app.ui.form.CardFormScreen
@@ -84,6 +92,9 @@ import com.cardsmanager.app.ui.util.decodeCardBitmap
 import com.cardsmanager.app.ui.home.HomeScreen
 import com.cardsmanager.app.ui.lock.KeyLostScreen
 import com.cardsmanager.app.ui.lock.LockScreen
+import com.cardsmanager.app.ui.otp.OtpEditorScreen
+import com.cardsmanager.app.ui.otp.OtpScanScreen
+import com.cardsmanager.app.ui.otp.OtpScreen
 import com.cardsmanager.app.ui.settings.SettingsScreen
 import com.cardsmanager.app.ui.theme.CardsManagerTheme
 import com.cardsmanager.app.ui.theme.LocalWalletColors
@@ -93,10 +104,13 @@ import com.cardsmanager.app.ui.theme.WalletSpacing
 import com.cardsmanager.app.ui.theme.rememberReduceMotion
 import com.cardsmanager.app.ui.components.GlassSurface
 import com.cardsmanager.app.ui.components.WalletBackdrop
+import com.cardsmanager.app.ui.components.WalletTab
+import com.cardsmanager.app.ui.components.WalletTabBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.UUID
 
 @Composable
 fun App() {
@@ -297,11 +311,13 @@ private fun WalletSession(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { CardStore(CardRepository(context, crypto)) }
+    val otpStore = remember { OtpStore(OtpRepository(context, crypto)) }
     val navigator = remember { AppNavigator() }
     val exporter = remember { WalletExporter(context, StoragePaths(context), crypto) }
     val reduceMotion = rememberReduceMotion()
 
     var draft by remember { mutableStateOf<CardDraft?>(null) }
+    var otpDraft by remember { mutableStateOf<OtpDraft?>(null) }
     var importing by remember { mutableStateOf(false) }
     var pendingSlot by remember { mutableStateOf(ImageSlot.FRONT) }
     var expandedCardId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -309,6 +325,7 @@ private fun WalletSession(
     var ocrDialog by remember { mutableStateOf<OcrDialogState?>(null) }
 
     LaunchedEffect(store) { store.load() }
+    LaunchedEffect(otpStore) { otpStore.load() }
     LaunchedEffect(store.loading, store.cards.toList()) {
         if (!store.loading) {
             if (store.cards.isEmpty()) {
@@ -320,6 +337,9 @@ private fun WalletSession(
     }
     LaunchedEffect(store.loadWarning) {
         store.loadWarning?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
+    LaunchedEffect(otpStore.loadWarning) {
+        otpStore.loadWarning?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
 
     fun toast(message: String?) {
@@ -376,6 +396,16 @@ private fun WalletSession(
     ) { granted ->
         if (granted) {
             navigator.push(AppScreen.Camera(pendingSlot))
+        } else {
+            toast("未授予相机权限，请在系统设置中开启后重试")
+        }
+    }
+
+    val otpScanPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            navigator.push(AppScreen.OtpScan)
         } else {
             toast("未授予相机权限，请在系统设置中开启后重试")
         }
@@ -465,197 +495,367 @@ private fun WalletSession(
         navigator.push(AppScreen.Form(editId = cardId))
     }
 
+    fun startAddOtp() {
+        otpDraft = OtpDraft()
+        navigator.push(AppScreen.OtpEditor(editId = null))
+    }
+
+    fun startEditOtp(accountId: String) {
+        val account = otpStore.find(accountId) ?: return
+        otpDraft = OtpDraft.from(account)
+        navigator.push(AppScreen.OtpEditor(editId = accountId))
+    }
+
+    fun copyOtpCode(code: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("验证码", code))
+        toast("验证码已复制")
+    }
+
+    fun applyOtpImport(raw: String) {
+        val parsed = OtpAuthUri.parse(raw)
+        if (parsed.isNullOrEmpty()) {
+            toast("无法识别这个二维码或链接")
+            return
+        }
+        if (parsed.size == 1) {
+            val current = otpDraft
+            val editing = navigator.current is AppScreen.OtpEditor
+            val id = (if (editing) current?.id else null) ?: UUID.randomUUID().toString()
+            val imported = OtpDraft.fromImport(parsed.first(), id = id)
+            otpDraft = if (editing && current != null) {
+                imported.copy(createdAt = current.createdAt, updatedAt = current.updatedAt)
+            } else {
+                imported
+            }
+            if (navigator.current !is AppScreen.OtpEditor) {
+                navigator.push(AppScreen.OtpEditor(editId = null))
+            }
+            toast("已填入密钥，确认后保存")
+            return
+        }
+        scope.launch {
+            val added = otpStore.addAll(parsed.map { OtpDraft.fromImport(it).toRecord() })
+            if (added > 0) {
+                otpDraft = null
+                if (navigator.current !is AppScreen.Otp) navigator.reset(AppScreen.Otp)
+                toast("已导入 $added 个验证码")
+            } else {
+                toast(otpStore.error ?: "导入失败，请重试")
+            }
+        }
+    }
+
+    fun pasteOtpLink() {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = clipboard.primaryClip
+        val text = if (clip != null && clip.itemCount > 0) {
+            clip.getItemAt(0)?.coerceToText(context)?.toString()
+        } else {
+            null
+        }
+        if (text.isNullOrBlank()) {
+            toast("剪贴板里没有可识别的链接")
+            return
+        }
+        applyOtpImport(text)
+    }
+
+    fun openOtpScanner() {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            navigator.push(AppScreen.OtpScan)
+        } else {
+            otpScanPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    fun isTabRoot(screen: AppScreen): Boolean =
+        screen is AppScreen.Home || screen is AppScreen.Otp
+
+    fun selectTab(tab: WalletTab) {
+        val target: AppScreen = when (tab) {
+            WalletTab.CARDS -> AppScreen.Home
+            WalletTab.OTP -> AppScreen.Otp
+        }
+        if (navigator.current != target) navigator.reset(target)
+    }
+
     fun handleBack() {
-        if (!navigator.pop() && navigator.current != AppScreen.Home) {
+        if (!navigator.pop() && !isTabRoot(navigator.current)) {
             navigator.reset(AppScreen.Home)
         }
     }
 
-    BackHandler(enabled = navigator.current != AppScreen.Home) { handleBack() }
+    BackHandler(enabled = !isTabRoot(navigator.current)) { handleBack() }
 
-    AnimatedContent(
-        targetState = navigator.current,
-        transitionSpec = {
-            val returningHome = targetState == AppScreen.Home ||
-                navigator.direction == NavigationDirection.BACKWARD
-            val enterSlide = if (reduceMotion) {
-                androidx.compose.animation.EnterTransition.None
-            } else {
-                slideInHorizontally(
-                    animationSpec = tween(WalletMotion.Standard, easing = WalletMotion.easeOut)
-                ) { width -> if (returningHome) -width / 16 else width / 12 }
-            }
-            val exitSlide = if (reduceMotion) {
-                androidx.compose.animation.ExitTransition.None
-            } else {
-                slideOutHorizontally(
-                    animationSpec = tween(180, easing = WalletMotion.easeInOut)
-                ) { width -> if (returningHome) width / 16 else -width / 22 }
-            }
-            val enter = fadeIn(
-                tween(if (reduceMotion) 120 else WalletMotion.Standard, easing = WalletMotion.easeOut)
-            ) + enterSlide
-            val exit = fadeOut(
-                tween(if (reduceMotion) 100 else 150, easing = WalletMotion.easeOut)
-            ) + exitSlide
-            enter togetherWith exit
-        },
-        label = "wallet-screen"
-    ) { screen ->
-        when (screen) {
-            AppScreen.Home -> HomeScreen(
-                cards = store.cards,
-                imageFile = { name -> store.imageFile(name) },
-                loading = store.loading,
-                expandedCardId = expandedCardId,
-                onExpandedChange = { expandedCardId = it },
-                onAdd = { startAdd() },
-                onSettings = { navigator.push(AppScreen.Settings) },
-                onEdit = { card -> startEdit(card.id) },
-                stacked = settings.stackCards
-            )
-
-            AppScreen.Settings -> SettingsScreen(
-                settings = settings,
-                crypto = crypto,
-                exporter = exporter,
-                cards = store.cards,
-                onInspectBackup = { uri -> store.isEncryptedBackup(uri) },
-                onImportBackup = { uri, password, mode -> store.importBackup(uri, password, mode) },
-                onBack = { handleBack() },
-                onLockChanged = onSettingsChanged
-            )
-
-            is AppScreen.Form -> {
-                val current = draft
-                if (current == null || (screen.editId != null && current.id != screen.editId)) {
-                    // The draft is cleared only after navigation has already
-                    // moved on; never navigate from composition here.
-                    Box(Modifier.fillMaxSize())
-                } else {
-                    CardFormScreen(
-                        draft = current,
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            AnimatedContent(
+                targetState = navigator.current,
+                transitionSpec = {
+                    val replace = navigator.direction == NavigationDirection.REPLACE
+                    val returningHome = targetState == AppScreen.Home ||
+                        navigator.direction == NavigationDirection.BACKWARD
+                    val enterSlide = if (reduceMotion || replace) {
+                        androidx.compose.animation.EnterTransition.None
+                    } else {
+                        slideInHorizontally(
+                            animationSpec = tween(WalletMotion.Standard, easing = WalletMotion.easeOut)
+                        ) { width -> if (returningHome) -width / 16 else width / 12 }
+                    }
+                    val exitSlide = if (reduceMotion || replace) {
+                        androidx.compose.animation.ExitTransition.None
+                    } else {
+                        slideOutHorizontally(
+                            animationSpec = tween(180, easing = WalletMotion.easeInOut)
+                        ) { width -> if (returningHome) width / 16 else -width / 22 }
+                    }
+                    val enter = fadeIn(
+                        tween(
+                            if (reduceMotion) 120 else WalletMotion.Standard,
+                            easing = WalletMotion.easeOut
+                        )
+                    ) + enterSlide
+                    val exit = fadeOut(
+                        tween(if (reduceMotion) 100 else 150, easing = WalletMotion.easeOut)
+                    ) + exitSlide
+                    enter togetherWith exit
+                },
+                label = "wallet-screen"
+            ) { screen ->
+                when (screen) {
+                    AppScreen.Home -> HomeScreen(
+                        cards = store.cards,
                         imageFile = { name -> store.imageFile(name) },
-                        saving = store.saving,
-                        importing = importing,
-                        onDraftChange = { updated -> draft = updated },
-                        onPickGallery = { slot -> openGallery(slot) },
-                        onOpenCamera = { slot -> openCamera(slot) },
-                        onCropImage = { slot -> openCropImage(slot) },
-                        onRecognizeImage = { slot -> recognizeImage(slot) },
-                        onDelete = screen.editId?.let { editId ->
-                            {
-                                val card = store.find(editId)
-                                if (card == null) {
-                                    draft = null
-                                    navigator.reset(AppScreen.Home)
-                                } else {
-                                    scope.launch {
-                                        if (store.delete(card)) {
-                                            if (expandedCardId == card.id) {
-                                                expandedCardId = store.cards.firstOrNull()?.id
-                                            }
+                        loading = store.loading,
+                        expandedCardId = expandedCardId,
+                        onExpandedChange = { expandedCardId = it },
+                        onAdd = { startAdd() },
+                        onSettings = { navigator.push(AppScreen.Settings) },
+                        onEdit = { card -> startEdit(card.id) },
+                        stacked = settings.stackCards
+                    )
+
+                    AppScreen.Otp -> OtpScreen(
+                        accounts = otpStore.accounts,
+                        loading = otpStore.loading,
+                        onAdd = { startAddOtp() },
+                        onSettings = { navigator.push(AppScreen.Settings) },
+                        onEdit = { account -> startEditOtp(account.id) },
+                        onCopy = { code -> copyOtpCode(code) }
+                    )
+
+                    AppScreen.Settings -> SettingsScreen(
+                        settings = settings,
+                        crypto = crypto,
+                        exporter = exporter,
+                        cards = store.cards,
+                        onInspectBackup = { uri -> store.isEncryptedBackup(uri) },
+                        onImportBackup = { uri, password, mode -> store.importBackup(uri, password, mode) },
+                        onBack = { handleBack() },
+                        onLockChanged = onSettingsChanged
+                    )
+
+                    is AppScreen.Form -> {
+                        val current = draft
+                        if (current == null || (screen.editId != null && current.id != screen.editId)) {
+                            // The draft is cleared only after navigation has already
+                            // moved on; never navigate from composition here.
+                            Box(Modifier.fillMaxSize())
+                        } else {
+                            CardFormScreen(
+                                draft = current,
+                                imageFile = { name -> store.imageFile(name) },
+                                saving = store.saving,
+                                importing = importing,
+                                onDraftChange = { updated -> draft = updated },
+                                onPickGallery = { slot -> openGallery(slot) },
+                                onOpenCamera = { slot -> openCamera(slot) },
+                                onCropImage = { slot -> openCropImage(slot) },
+                                onRecognizeImage = { slot -> recognizeImage(slot) },
+                                onDelete = screen.editId?.let { editId ->
+                                    {
+                                        val card = store.find(editId)
+                                        if (card == null) {
                                             draft = null
                                             navigator.reset(AppScreen.Home)
                                         } else {
-                                            toast(store.error ?: "删除失败")
+                                            scope.launch {
+                                                if (store.delete(card)) {
+                                                    if (expandedCardId == card.id) {
+                                                        expandedCardId = store.cards.firstOrNull()?.id
+                                                    }
+                                                    draft = null
+                                                    navigator.reset(AppScreen.Home)
+                                                } else {
+                                                    toast(store.error ?: "删除失败")
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                onBack = {
+                                    draft = null
+                                    handleBack()
+                                },
+                                onSave = {
+                                    val validated = current.validate()
+                                    draft = validated
+                                    if (validated.nameError == null) {
+                                        scope.launch {
+                                            val saved = store.save(validated)
+                                            if (saved != null) {
+                                                expandedCardId = saved.id
+                                                navigator.reset(AppScreen.Home)
+                                                draft = null
+                                            } else {
+                                                toast(store.error ?: "保存失败")
+                                            }
                                         }
                                     }
                                 }
-                            }
-                        },
-                        onBack = {
-                            draft = null
-                            handleBack()
-                        },
-                        onSave = {
-                            val validated = current.validate()
-                            draft = validated
-                            if (validated.nameError == null) {
-                                scope.launch {
-                                    val saved = store.save(validated)
-                                    if (saved != null) {
-                                        expandedCardId = saved.id
-                                        navigator.reset(AppScreen.Home)
-                                        draft = null
-                                    } else {
-                                        toast(store.error ?: "保存失败")
-                                    }
-                                }
-                            }
-                        }
-                    )
-                }
-            }
+                            )
+                    }
+                    }
 
-            is AppScreen.Camera -> {
-                CameraCaptureScreen(
-                    onCaptured = { file, crop ->
-                        val target = draft
-                        if (target == null) {
-                            file.delete()
-                            if (navigator.current === screen) navigator.pop()
-                        } else {
-                            scope.launch {
-                                importing = true
-                                val saved = store.importCaptured(file, target.id, screen.slot)
-                                importing = false
-                                file.delete()
-                                if (saved == null) {
-                                    toast("照片处理失败，请重试")
-                                } else if (draft?.id == target.id) {
-                                    draft = draft?.let { current ->
-                                        current.copy(
-                                            frontImage = if (screen.slot == ImageSlot.FRONT) saved else current.frontImage,
-                                            backImage = if (screen.slot == ImageSlot.BACK) saved else current.backImage,
-                                            frontCrop = if (screen.slot == ImageSlot.FRONT) crop else current.frontCrop,
-                                            backCrop = if (screen.slot == ImageSlot.BACK) crop else current.backCrop
-                                        )
-                                    }
-                                }
-                                if (navigator.current === screen) navigator.pop()
-                            }
-                        }
-                    },
-                    onCancel = { navigator.pop() },
-                    onError = { message -> toast(message) }
-                )
-            }
-
-            is AppScreen.Crop -> {
-                val current = draft
-                val imageName = current?.let {
-                    if (screen.slot == ImageSlot.FRONT) it.frontImage else it.backImage
-                }
-                val imageFile = imageName?.let(store::imageFile)
-                if (current == null || imageFile == null) {
-                    Box(Modifier.fillMaxSize())
-                } else {
-                    CropReviewScreen(
-                        file = imageFile,
-                        initialQuad = if (screen.slot == ImageSlot.FRONT) {
-                            current.frontCrop
-                        } else {
-                            current.backCrop
-                        },
-                        onCancel = {
-                            if (navigator.current === screen) navigator.pop()
-                        },
-                        onConfirm = { quad ->
-                            draft = draft?.let { latest ->
-                                if (latest.id != current.id) {
-                                    latest
-                                } else if (screen.slot == ImageSlot.FRONT) {
-                                    latest.copy(frontCrop = quad)
+                    is AppScreen.Camera -> {
+                        CameraCaptureScreen(
+                            onCaptured = { file, crop ->
+                                val target = draft
+                                if (target == null) {
+                                    file.delete()
+                                    if (navigator.current === screen) navigator.pop()
                                 } else {
-                                    latest.copy(backCrop = quad)
+                                    scope.launch {
+                                        importing = true
+                                        val saved = store.importCaptured(file, target.id, screen.slot)
+                                        importing = false
+                                        file.delete()
+                                        if (saved == null) {
+                                            toast("照片处理失败，请重试")
+                                        } else if (draft?.id == target.id) {
+                                            draft = draft?.let { current ->
+                                                current.copy(
+                                                    frontImage = if (screen.slot == ImageSlot.FRONT) saved else current.frontImage,
+                                                    backImage = if (screen.slot == ImageSlot.BACK) saved else current.backImage,
+                                                    frontCrop = if (screen.slot == ImageSlot.FRONT) crop else current.frontCrop,
+                                                    backCrop = if (screen.slot == ImageSlot.BACK) crop else current.backCrop
+                                                )
+                                            }
+                                        }
+                                        if (navigator.current === screen) navigator.pop()
+                                    }
                                 }
-                            }
-                            if (navigator.current === screen) navigator.pop()
+                            },
+                            onCancel = { navigator.pop() },
+                            onError = { message -> toast(message) }
+                        )
+                    }
+
+                    is AppScreen.Crop -> {
+                        val current = draft
+                        val imageName = current?.let {
+                            if (screen.slot == ImageSlot.FRONT) it.frontImage else it.backImage
                         }
+                        val imageFile = imageName?.let(store::imageFile)
+                        if (current == null || imageFile == null) {
+                            Box(Modifier.fillMaxSize())
+                        } else {
+                            CropReviewScreen(
+                                file = imageFile,
+                                initialQuad = if (screen.slot == ImageSlot.FRONT) {
+                                    current.frontCrop
+                                } else {
+                                    current.backCrop
+                                },
+                                onCancel = {
+                                    if (navigator.current === screen) navigator.pop()
+                                },
+                                onConfirm = { quad ->
+                                    draft = draft?.let { latest ->
+                                        if (latest.id != current.id) {
+                                            latest
+                                        } else if (screen.slot == ImageSlot.FRONT) {
+                                            latest.copy(frontCrop = quad)
+                                        } else {
+                                            latest.copy(backCrop = quad)
+                                        }
+                                    }
+                                    if (navigator.current === screen) navigator.pop()
+                                }
+                            )
+                        }
+                    }
+
+                    is AppScreen.OtpEditor -> {
+                        val current = otpDraft
+                        if (current == null || (screen.editId != null && current.id != screen.editId)) {
+                            Box(Modifier.fillMaxSize())
+                        } else {
+                            OtpEditorScreen(
+                                draft = current,
+                                saving = otpStore.saving,
+                                onDraftChange = { updated -> otpDraft = updated },
+                                onSave = {
+                                    val validated = current.validate()
+                                    otpDraft = validated
+                                    if (validated.secretError == null && validated.nameError == null) {
+                                        scope.launch {
+                                            val saved = otpStore.save(validated.toRecord())
+                                            if (saved != null) {
+                                                otpDraft = null
+                                                navigator.reset(AppScreen.Otp)
+                                            } else {
+                                                toast(otpStore.error ?: "保存失败")
+                                            }
+                                        }
+                                    }
+                                },
+                                onBack = {
+                                    otpDraft = null
+                                    handleBack()
+                                },
+                                onPaste = { pasteOtpLink() },
+                                onScan = { openOtpScanner() },
+                                onDelete = screen.editId?.let { editId ->
+                                    {
+                                        scope.launch {
+                                            if (otpStore.delete(editId)) {
+                                                otpDraft = null
+                                                navigator.reset(AppScreen.Otp)
+                                            } else {
+                                                toast(otpStore.error ?: "删除失败")
+                                            }
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    AppScreen.OtpScan -> OtpScanScreen(
+                        onScanned = { raw ->
+                            if (navigator.current is AppScreen.OtpScan) navigator.pop()
+                            applyOtpImport(raw)
+                        },
+                        onCancel = { if (navigator.current is AppScreen.OtpScan) navigator.pop() }
                     )
                 }
             }
+        }
+        AnimatedVisibility(
+            visible = isTabRoot(navigator.current),
+            enter = fadeIn(tween(160, easing = WalletMotion.easeOut)),
+            exit = fadeOut(tween(120, easing = WalletMotion.easeOut))
+        ) {
+            WalletTabBar(
+                selected = if (navigator.current is AppScreen.Otp) WalletTab.OTP else WalletTab.CARDS,
+                onSelect = { tab -> selectTab(tab) }
+            )
         }
     }
 
@@ -737,6 +937,10 @@ private fun clearWalletFiles(context: Context) {
     paths.cardsBackupFile.delete()
     paths.cardsCorruptFile.delete()
     paths.cardsNewFile.delete()
+    paths.otpFile.delete()
+    paths.otpBackupFile.delete()
+    paths.otpCorruptFile.delete()
+    paths.otpNewFile.delete()
     paths.imagesDir.listFiles()?.forEach { it.delete() }
     File(context.filesDir, "cards.json").delete()
     File(context.filesDir, "cards.json.bak").delete()

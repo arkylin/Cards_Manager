@@ -47,6 +47,9 @@ object WalletDimens {
 
     val iconButtonSize = 44.dp
     val toolbarHeight = 56.dp
+    val tabBarHeight = 56.dp
+    val otpRingSize = 44.dp
+    val otpCodeRowHeight = 92.dp
     val primaryActionHeight = 54.dp
     val fieldHeight = 54.dp
     val dialogMaxWidth = 360.dp

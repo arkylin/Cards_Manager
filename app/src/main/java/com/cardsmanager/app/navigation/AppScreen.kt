@@ -8,4 +8,7 @@ sealed interface AppScreen {
     data class Camera(val slot: ImageSlot) : AppScreen
     data class Crop(val slot: ImageSlot, val imageName: String) : AppScreen
     data object Settings : AppScreen
+    data object Otp : AppScreen
+    data class OtpEditor(val editId: String?) : AppScreen
+    data object OtpScan : AppScreen
 }
