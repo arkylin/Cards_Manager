@@ -1,11 +1,8 @@
 package com.cardsmanager.app.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -104,28 +101,17 @@ fun AccordionCardPack(
                     } else {
                         0f
                     }
-                    // 撑开进度：折叠态 0、完全展开 1。卡面显形跟着这个进度走，
-                    // 这样视觉顺序是"卡片从堆里往上滑出来"，而不是先显示再被顶开。
-                    val revealTarget = if (!stacked || fullHeight) 1f else 0f
-                    val reveal by animateFloatAsState(
-                        targetValue = revealTarget,
-                        animationSpec = if (reduceMotion) {
-                            snap()
-                        } else {
-                            // 比高度动画略快一点收尾，滑出的末尾不会显得拖沓
-                            tween(durationMillis = 220, easing = FastOutSlowInEasing)
-                        },
-                        label = "card-reveal"
-                    )
+                    // 高度撑开过程中保持裁剪，卡片内容随露出的面积一点点显出来，
+                    // 也就是"从堆里往上滑出来"。等撑满后才放开裁剪，让 3D 翻转的
+                    // 透视投影和阴影能画到自身矩形之外。
+                    val settled = !stacked || viewportHeight >= cardHeight - 0.5.dp
 
                     Column(Modifier.zIndex(stackIndex)) {
                         Box(
                             Modifier
                                 .fillMaxWidth()
                                 .height(if (stacked) viewportHeight else cardHeight)
-                                // 折叠时靠裁剪只露出顶部名称行；展开后卡片要做 3D 翻转，
-                                // 透视投影与阴影都会溢出自身矩形，继续裁剪会出现硬边、卡片边角被切。
-                                .then(if (fullHeight) Modifier else Modifier.clipToBounds())
+                                .then(if (settled) Modifier else Modifier.clipToBounds())
                         ) {
                             WalletCardFace(
                                 card = card,
@@ -137,7 +123,6 @@ fun AccordionCardPack(
                                 onSelect = { if (stacked) select(card.id) },
                                 onEdit = { onEdit(card) },
                                 cardHeight = cardHeight,
-                                reveal = reveal,
                                 stackLabel = if (stacked && fullHeight && card.frontImage != null) card.name else null,
                                 modifier = Modifier.fillMaxWidth()
                                     // 顶部锚定：撑开时卡片向下延展，内容不会跟着高度变化被推来推去

@@ -84,7 +84,6 @@ fun WalletCardFace(
     onEdit: () -> Unit,
     cardHeight: Dp = WalletDimens.cardHeight,
     stackLabel: String? = null,
-    reveal: Float = 1f,
     modifier: Modifier = Modifier
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -277,9 +276,6 @@ fun WalletCardFace(
                     // cameraDistance 取卡宽的 1.25 倍：近边被放大、远边被压缩，翻转中段
                     // 上下边缘呈斜线。这是真机实测值——模拟器不走 3D 透视，测不出这个效果。
                     cameraDistance = if (size.width > 64) size.width * 1.25f else 1250f
-                    // 展开过程中卡面随撑开的高度一起显形：卡片先"滑出来"，画面后跟上，
-                    // 而不是高度还没长开就先整张画好、再被从下往上顶出来。
-                    alpha = reveal.coerceIn(0f, 1f)
                     // 侧立时整卡抬起 4dp 并微微放大，像被手指拿起来，而不是纸片变窄
                     translationY = -4.dp.toPx() * lift
                     scaleX = pressScale * (1f + 0.012f * lift)
