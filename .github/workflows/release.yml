@@ -138,7 +138,7 @@ jobs:
           body: |
             卡包 ${{ steps.version.outputs.version }}（versionCode ${{ steps.version.outputs.code }}）
 
-            > 资源有效期 3 天：过期后旧版本自动清理，只保留最新一个 Release 与其 APK。
+            > Release 只保留最近 3 个版本，更早的会自动清理（git tag 不受影响）。
 
             - 标准 1.586 卡片比例，顶部对齐；折叠卡只露名称行，下方卡覆盖上方卡，点击后完整展开；折叠时最后一张卡保持完整显示
             - 卡片左右双向翻转，整张卡面跟手 3D 旋转；正反面都可编辑，浅色卡背面改为深色衬底
@@ -164,11 +164,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Prune expired releases
+      - name: Prune old releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          TTL_DAYS: '3'
+          KEEP_COUNT: '3'
         run: |
           set -euo pipefail
           chmod +x .github/scripts/prune-releases.sh

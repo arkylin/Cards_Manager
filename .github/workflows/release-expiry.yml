@@ -6,8 +6,8 @@ on:
     - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
-      ttl_days:
-        description: 资源有效期（天）
+      keep_count:
+        description: 保留最近几个 Release
         required: false
         default: '3'
       dry_run:
@@ -30,11 +30,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Prune expired releases
+      - name: Prune old releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          TTL_DAYS: ${{ github.event.inputs.ttl_days || '3' }}
+          KEEP_COUNT: ${{ github.event.inputs.keep_count || '3' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
         run: |
           set -euo pipefail

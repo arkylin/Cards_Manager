@@ -32,9 +32,9 @@ Release 签名通过环境变量 `RELEASE_KEYSTORE_PATH`、`RELEASE_KEYSTORE_PAS
 1. 运行单元测试并构建签名 release APK。
 2. 生成 APK 与 SHA256SUMS.txt。
 3. 创建 GitHub Release。
-4. 清理过期 Release（见下）。
+4. 清理旧 Release（见下）。
 
-Release 资源有效期 **3 天**：`.github/workflows/release-expiry.yml` 每天清理一次，删除发布超过 3 天的 Release，**始终保留最新一个**；只删 Release 与附件，不改 git tag。发布时的 Actions artifact 同样只保留 3 天（`retention-days: 3`）。
+Release **只保留最近 3 个**：`.github/workflows/release-expiry.yml` 每天清理一次，`release.yml` 发布后也会立即清理一次；只删 Release 与附件，不改 git tag。发布时的 Actions artifact 保留 3 天（`retention-days: 3`）。
 
 `versionCode` 由语义版本计算，恒为 10 的倍数：
 
