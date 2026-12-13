@@ -43,6 +43,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -62,6 +63,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cardsmanager.app.model.CropPoint
@@ -99,6 +101,7 @@ fun CropReviewScreen(
     }
     var zoom by remember(file) { mutableFloatStateOf(1f) }
     var pan by remember(file) { mutableStateOf(Offset.Zero) }
+    var activeHandle by remember(file) { mutableStateOf<Int?>(null) }
     val zoomState = rememberUpdatedState(zoom)
     val panState = rememberUpdatedState(pan)
 
@@ -260,7 +263,26 @@ fun CropReviewScreen(
                             displayWidth = displayWidth * zoom,
                             displayHeight = displayHeight * zoom,
                             quad = imageQuad,
-                            onQuadChange = { quad = it }
+                            onQuadChange = { quad = it },
+                            onActiveChange = { changed, active ->
+                                activeHandle = if (active) changed else null
+                            }
+                        )
+                    }
+
+                    // 拖动角点时在右上角给出实时放大预览，手指不必挡住正在对齐的位置
+                    val handleIndex = activeHandle
+                    if (handleIndex != null) {
+                        val point = imageQuad.points[handleIndex]
+                        CropLoupe(
+                            image = current.asImageBitmap(),
+                            centerX = point.x * current.width,
+                            centerY = point.y * current.height,
+                            visibleScale = scale * zoom,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 8.dp, end = 8.dp)
+                                .testTag("crop_loupe")
                         )
                     }
                 } else if (detecting) {
@@ -433,12 +455,15 @@ private fun CropHandle(
     displayWidth: Float,
     displayHeight: Float,
     quad: CropQuad?,
-    onQuadChange: (CropQuad) -> Unit
+    onQuadChange: (CropQuad) -> Unit,
+    onActiveChange: (Int, Boolean) -> Unit = { _, _ -> }
 ) {
     val density = LocalDensity.current
     val touchSize = 48.dp
     val touchPx = with(density) { touchSize.toPx() }
     val currentQuad = rememberUpdatedState(quad)
+    val activeCallback = rememberUpdatedState(onActiveChange)
+    val currentIndex = rememberUpdatedState(index)
     Box(
         modifier = Modifier
             .size(touchSize)
@@ -459,7 +484,11 @@ private fun CropHandle(
                 role = Role.Button
             }
             .pointerInput(index, displayWidth, displayHeight) {
-                detectDragGestures { change, dragAmount ->
+                detectDragGestures(
+                    onDragStart = { activeCallback.value(currentIndex.value, true) },
+                    onDragEnd = { activeCallback.value(currentIndex.value, false) },
+                    onDragCancel = { activeCallback.value(currentIndex.value, false) }
+                ) { change, dragAmount ->
                     change.consume()
                     val source = currentQuad.value ?: return@detectDragGestures
                     val points = source.points
@@ -484,6 +513,60 @@ private fun CropHandle(
         )
     }
 }
+
+/**
+ * 拖动四角时右上角显示的放大镜：以当前角点为中心放大显示原图，
+ * 叠十字准星，方便对准卡片真正的边角。
+ */
+@Composable
+private fun CropLoupe(
+    image: androidx.compose.ui.graphics.ImageBitmap,
+    centerX: Float,
+    centerY: Float,
+    visibleScale: Float,
+    modifier: Modifier = Modifier
+) {
+    val diameter = 104.dp
+    Canvas(
+        modifier
+            .size(diameter)
+            .clip(CircleShape)
+            .background(Color.Black)
+            .border(2.dp, CropAccent, CircleShape)
+    ) {
+        val sourceSpan = (size.width / (visibleScale * LOUPE_MAGNIFICATION))
+            .coerceIn(20f, 420f)
+        val sourceSize = sourceSpan.roundToInt().coerceAtLeast(4)
+        val sourceX = (centerX - sourceSpan / 2f).roundToInt()
+            .coerceIn(0, (image.width - sourceSize).coerceAtLeast(0))
+        val sourceY = (centerY - sourceSpan / 2f).roundToInt()
+            .coerceIn(0, (image.height - sourceSize).coerceAtLeast(0))
+        val safeSize = sourceSize.coerceAtMost(image.width).coerceAtMost(image.height)
+        if (safeSize > 0) {
+            drawImage(
+                image = image,
+                srcOffset = IntOffset(sourceX, sourceY),
+                srcSize = IntSize(
+                    safeSize.coerceAtMost(image.width - sourceX),
+                    safeSize.coerceAtMost(image.height - sourceY)
+                ),
+                dstOffset = IntOffset.Zero,
+                dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+                filterQuality = FilterQuality.High
+            )
+        }
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val arm = 14.dp.toPx()
+        val stroke = 1.5.dp.toPx()
+        drawLine(Color.White.copy(alpha = 0.9f), Offset(center.x - arm, center.y), Offset(center.x - 3.dp.toPx(), center.y), stroke)
+        drawLine(Color.White.copy(alpha = 0.9f), Offset(center.x + 3.dp.toPx(), center.y), Offset(center.x + arm, center.y), stroke)
+        drawLine(Color.White.copy(alpha = 0.9f), Offset(center.x, center.y - arm), Offset(center.x, center.y - 3.dp.toPx()), stroke)
+        drawLine(Color.White.copy(alpha = 0.9f), Offset(center.x, center.y + 3.dp.toPx()), Offset(center.x, center.y + arm), stroke)
+        drawCircle(CropAccent, radius = 2.dp.toPx(), center = center)
+    }
+}
+
+private const val LOUPE_MAGNIFICATION = 3f
 
 @Composable
 private fun RoundIcon(
