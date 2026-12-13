@@ -90,6 +90,48 @@ class CardQuadDetectorTest {
     }
 
     @Test
+    fun lowContrastCardOnLightDeskIsDetected() {
+        val width = 480
+        val height = 640
+        val scene = Scene(width, height)
+        // 白卡放在浅色桌面上：对比度只有 30 左右，之前单靠 otsu 会整块糊在一起
+        scene.background(196, 6)
+        val expected = listOf(
+            CropPoint(0.16f, 0.28f),
+            CropPoint(0.84f, 0.24f),
+            CropPoint(0.86f, 0.72f),
+            CropPoint(0.14f, 0.76f)
+        )
+        scene.card(expected, 228, 4)
+
+        val result = CardQuadDetector.detect(scene.image())
+
+        assertNotNull(result)
+        assertCorners(expected, result!!.quad, 0.05f, width, height)
+    }
+
+    @Test
+    fun stronglySkewedCardIsDetected() {
+        val width = 480
+        val height = 640
+        val scene = Scene(width, height)
+        scene.background(40, 8)
+        // 手机俯拍常出现的强透视：上窄下宽，四条边斜率都不一样
+        val expected = listOf(
+            CropPoint(0.30f, 0.14f),
+            CropPoint(0.70f, 0.20f),
+            CropPoint(0.90f, 0.86f),
+            CropPoint(0.10f, 0.78f)
+        )
+        scene.card(expected, 226, 5)
+
+        val result = CardQuadDetector.detect(scene.image())
+
+        assertNotNull(result)
+        assertCorners(expected, result!!.quad, 0.06f, width, height)
+    }
+
+    @Test
     fun blankGradientIsRejected() {
         val width = 480
         val height = 640

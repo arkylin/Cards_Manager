@@ -23,16 +23,20 @@ data class DetectedCard(
 object CardQuadDetector {
 
     private const val MAX_EDGE = 640
-    private const val MIN_AREA = 0.08f
-    private const val MAX_AREA = 0.98f
+    private const val MIN_AREA = 0.06f
+    private const val MAX_AREA = 0.995f
     private const val MAX_ASPECT = 3.6f
     private const val MIN_SIDE = 0.04f
     private const val MIN_CONTRAST = 10f
-    private const val MIN_EDGE_SUPPORT = 0.45f
+    private const val MIN_EDGE_SUPPORT = 0.40f
     private const val MAX_ANGLE_DEVIATION = 38f
     private const val ACCEPT_CONFIDENCE = 0.45f
     private const val SAMPLE_DEPTH = 3f
     private const val SIDE_SAMPLES = 12
+
+    // 边拟合：每条边取多少个采样点、峰值梯度的最低要求
+    private const val FIT_SAMPLES = 20
+    private const val EDGE_PEAK_GRADIENT = 22f
 
     fun detect(image: GrayImage): DetectedCard? = detect(image, null)
 
@@ -58,10 +62,16 @@ object CardQuadDetector {
 
         val threshold = otsu(histogram, lum.size) ?: return null
         val gradient = sobel(lum, width, height)
+        // 阈值阶梯取细一些：单靠 otsu 时，卡片被浅色桌面/背光包住会整块糊在一起，
+        // 多试几档更容易切出卡片轮廓。
         val levels = intArrayOf(
-            (threshold - 18).coerceIn(1, 254),
+            (threshold - 34).coerceIn(1, 254),
+            (threshold - 22).coerceIn(1, 254),
+            (threshold - 11).coerceIn(1, 254),
             threshold,
-            (threshold + 18).coerceIn(1, 254)
+            (threshold + 11).coerceIn(1, 254),
+            (threshold + 22).coerceIn(1, 254),
+            (threshold + 34).coerceIn(1, 254)
         ).distinct()
         debug?.invoke(
             "prepared=${width}x$height variance=${sumSquares / count - mean * mean} " +
@@ -423,7 +433,8 @@ object CardQuadDetector {
     ): FloatArray {
         val centerX = (points[0] + points[2] + points[4] + points[6]) / 4f
         val centerY = (points[1] + points[3] + points[5] + points[7]) / 4f
-        val maxShift = max(4, (min(width, height) * 0.03f).roundToInt())
+        // 搜索范围放宽到短边的 6%：相机拍出来的卡片往往离近似四边形差得更多
+        val maxShift = max(6, (min(width, height) * 0.06f).roundToInt())
         val lines = Array(4) { FloatArray(4) }
 
         for (side in 0 until 4) {
@@ -436,7 +447,7 @@ object CardQuadDetector {
             val dx = bx - ax
             val dy = by - ay
             val length = hypot(dx, dy)
-            if (length < 1f) return points
+            if (length < 6f) return points
             var normalX = -dy / length
             var normalY = dx / length
             val midX = (ax + bx) / 2f
@@ -445,14 +456,18 @@ object CardQuadDetector {
                 normalX = -normalX
                 normalY = -normalY
             }
-            val offsets = ArrayList<Int>(14)
-            for (sample in 1..14) {
-                val fraction = sample / 15f
+
+            // 沿边等距取样，每个采样点沿法向找梯度峰，收集真正落在卡片边缘上的点。
+            // 老版本只给整条边算一个平均位移，遇到透视或局部遮挡就会整边偏掉。
+            val sampleXs = ArrayList<Float>(FIT_SAMPLES)
+            val sampleYs = ArrayList<Float>(FIT_SAMPLES)
+            for (sample in 1..FIT_SAMPLES) {
+                val fraction = sample / (FIT_SAMPLES + 1f)
                 val x = ax + dx * fraction
                 val y = ay + dy * fraction
                 var bestOffset = 0
                 var bestGradient = 0f
-                for (offset in 0..maxShift) {
+                for (offset in -maxShift..maxShift) {
                     val value = sampleGradient(
                         gradient, width, height,
                         x + normalX * offset,
@@ -463,17 +478,24 @@ object CardQuadDetector {
                         bestOffset = offset
                     }
                 }
-                if (bestGradient >= 28f) offsets.add(bestOffset)
+                if (bestGradient >= EDGE_PEAK_GRADIENT) {
+                    sampleXs.add(x + normalX * bestOffset)
+                    sampleYs.add(y + normalY * bestOffset)
+                }
             }
-            val shift = if (offsets.size >= 4) {
-                offsets.sorted()[offsets.size / 2].toFloat()
+
+            val fitted = fitLine(sampleXs, sampleYs)
+            if (fitted != null) {
+                lines[side] = fitted
             } else {
-                0f
+                // 边缘证据不足时沿用近似边：转成 nx·x + ny·y + c = 0 的形式，与拟合结果统一
+                val edgeLength = hypot(dx, dy).coerceAtLeast(1e-3f)
+                val nx = -dy / edgeLength
+                val ny = dx / edgeLength
+                lines[side][0] = nx
+                lines[side][1] = ny
+                lines[side][2] = -(nx * ax + ny * ay)
             }
-            lines[side][0] = ax + normalX * shift
-            lines[side][1] = ay + normalY * shift
-            lines[side][2] = bx + normalX * shift
-            lines[side][3] = by + normalY * shift
         }
 
         val refined = FloatArray(8)
@@ -490,22 +512,95 @@ object CardQuadDetector {
         return refined
     }
 
+    /**
+     * 总体最小二乘拟合直线，两轮剔除离群点后返回 ax+by+c=0 的两个端点。
+     * 采样点少于 4 个时返回 null，交给调用方回退到原边。
+     */
+    private fun fitLine(xs: ArrayList<Float>, ys: ArrayList<Float>): FloatArray? {
+        if (xs.size < 4) return null
+        var keepX = xs
+        var keepY = ys
+        var line: FloatArray? = null
+        repeat(2) {
+            val fit = totalLeastSquares(keepX, keepY) ?: return line
+            line = fit
+            // 第一轮后剔除明显偏离的边缘点，第二轮用剩下的点重算
+            val residualLimit = max(1.6f, fit[4])
+            val nextX = ArrayList<Float>(keepX.size)
+            val nextY = ArrayList<Float>(keepY.size)
+            for (index in keepX.indices) {
+                val distance = abs(fit[0] * keepX[index] + fit[1] * keepY[index] + fit[2])
+                if (distance <= residualLimit) {
+                    nextX.add(keepX[index])
+                    nextY.add(keepY[index])
+                }
+            }
+            if (nextX.size < 4) return line
+            keepX = nextX
+            keepY = nextY
+        }
+        return line
+    }
+
+    /**
+     * 返回 [nx, ny, c, 0, 平均残差]，直线写作 nx·x + ny·y + c = 0。
+     */
+    private fun totalLeastSquares(xs: List<Float>, ys: List<Float>): FloatArray? {
+        val count = xs.size
+        if (count < 4) return null
+        var meanX = 0f
+        var meanY = 0f
+        for (index in 0 until count) {
+            meanX += xs[index]
+            meanY += ys[index]
+        }
+        meanX /= count
+        meanY /= count
+        var sxx = 0f
+        var syy = 0f
+        var sxy = 0f
+        for (index in 0 until count) {
+            val dx = xs[index] - meanX
+            val dy = ys[index] - meanY
+            sxx += dx * dx
+            syy += dy * dy
+            sxy += dx * dy
+        }
+        // 协方差主轴是边的方向，法向与之垂直
+        val theta = 0.5f * kotlin.math.atan2(2f * sxy, sxx - syy)
+        val dirX = kotlin.math.cos(theta)
+        val dirY = kotlin.math.sin(theta)
+        val normalX = -dirY
+        val normalY = dirX
+        if (!normalX.isFinite() || !normalY.isFinite()) return null
+        var residual = 0f
+        for (index in 0 until count) {
+            residual += abs(normalX * (xs[index] - meanX) + normalY * (ys[index] - meanY))
+        }
+        residual /= count
+        val c = -(normalX * meanX + normalY * meanY)
+        return floatArrayOf(normalX, normalY, c, 0f, residual)
+    }
+
+    /**
+     * 求两条直线交点。每条线用 [dx, dy, c] 表示：dx·x + dy·y + c = 0。
+     * 拟合出来的边和回退的原边都能用这个形式，调用方不需要区分。
+     */
     private fun intersect(
-        ax: Float,
-        ay: Float,
-        bx: Float,
-        by: Float,
-        cx: Float,
-        cy: Float,
-        dx: Float,
-        dy: Float
+        adx: Float,
+        ady: Float,
+        ac: Float,
+        unused0: Float,
+        bdx: Float,
+        bdy: Float,
+        bc: Float,
+        unused1: Float
     ): Pair<Float, Float>? {
-        val denominator = (ax - bx) * (cy - dy) - (ay - by) * (cx - dx)
+        val denominator = adx * bdy - ady * bdx
         if (abs(denominator) < 1e-4f) return null
-        val x = ((ax * by - ay * bx) * (cx - dx) -
-            (ax - bx) * (cx * dy - cy * dx)) / denominator
-        val y = ((ax * by - ay * bx) * (cy - dy) -
-            (ay - by) * (cx * dy - cy * dx)) / denominator
+        val x = (ady * bc - bdy * ac) / denominator
+        val y = (bdx * ac - adx * bc) / denominator
+        if (!x.isFinite() || !y.isFinite()) return null
         return x to y
     }
 
