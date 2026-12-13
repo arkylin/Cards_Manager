@@ -40,12 +40,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -67,7 +69,9 @@ import com.cardsmanager.app.ui.util.resolveBarcodeFormat
 import com.cardsmanager.app.ui.util.rememberCardBarcode
 import com.cardsmanager.app.ui.util.rememberCardImage
 import java.io.File
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sin
 import kotlinx.coroutines.launch
 
 @Composable
@@ -80,6 +84,7 @@ fun WalletCardFace(
     onEdit: () -> Unit,
     cardHeight: Dp = WalletDimens.cardHeight,
     stackLabel: String? = null,
+    reveal: Float = 1f,
     modifier: Modifier = Modifier
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -87,21 +92,23 @@ fun WalletCardFace(
     val pressed by interaction.collectIsPressedAsState()
     var showViewer by remember(card.id) { mutableStateOf(false) }
     var viewerSide by remember(card.id) { mutableStateOf(ImageSlot.FRONT) }
-    var dragging by remember(card.id) { mutableStateOf(false) }
     var back by remember(card.id) { mutableStateOf(false) }
     var backSign by remember(card.id) { mutableFloatStateOf(1f) }
+    var dragging by remember(card.id) { mutableStateOf(false) }
     val hasMedia = card.frontImage != null || card.backImage != null
     val scope = rememberCoroutineScope()
     val flipAngle = remember(card.id) { Animatable(0f) }
+    val velocityTracker = remember(card.id) { VelocityTracker() }
     val angle = flipAngle.value
     LaunchedEffect(expanded) {
         if (!expanded) {
             back = false
             backSign = 1f
+            dragging = false
             flipAngle.snapTo(0f)
         }
     }
-    val scale by animateFloatAsState(
+    val pressedScale by animateFloatAsState(
         targetValue = if (pressed) 0.985f else 1f,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 720f),
         label = "wallet-card-press"
@@ -110,102 +117,92 @@ fun WalletCardFace(
     val backVisible = expanded && (
         if (reduceMotion) back else normalizedAngle in 90f..270f
         )
-    val shape = RoundedCornerShape(WalletDimens.cardRadius)
+    // 0 = 正对镜头，1 = 完全侧立；光影、抬升、缩放都跟着它走
+    val lateral = abs(sin(angle * (PI.toFloat() / 180f))).coerceIn(0f, 1f)
+    val lift = lateral * lateral
+    // 拖动期间不再叠加按压回缩，避免翻转时卡片一直"缩着"
+    val pressScale = if (dragging || reduceMotion) 1f else pressedScale
+    val cardShape = RoundedCornerShape(WalletDimens.cardRadius)
     val palette = card.theme.palette()
+
+    // 外层盒子只负责尺寸与手势，不参与 3D 变换。手势若挂在旋转层里，卡片转到接近侧立时
+    // 命中区会被压成一条线，手指滑出就丢事件，翻转会卡在半路。
     Box(
         modifier = modifier
             .fillMaxWidth()
             .requiredHeight(cardHeight)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                rotationY = if (!expanded || reduceMotion) {
-                    0f
-                } else if (backVisible) {
-                    normalizedAngle - 180f
-                } else if (normalizedAngle > 270f) {
-                    normalizedAngle - 360f
-                } else {
-                    normalizedAngle
-                }
-                cameraDistance = 14 * density
-            }
-            .shadow(
-                elevation = WalletDimens.controlElevation,
-                shape = shape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = 0.22f),
-                spotColor = Color.Black.copy(alpha = 0.26f)
-            )
-            .clip(shape)
-            .background(Brush.linearGradient(palette.gradient))
-            .border(
-                width = WalletDimens.hairline,
-                color = palette.border,
-                shape = shape
-            )
             .pointerInput(card.id, expanded, back, backSign, reduceMotion) {
                 var total = 0f
                 detectHorizontalDragGestures(
                     onDragStart = {
                         total = 0f
-                        if (expanded) {
-                            dragging = true
-                            scope.launch { flipAngle.stop() }
-                        }
+                        dragging = expanded
+                        velocityTracker.resetTracking()
+                        if (expanded) scope.launch { flipAngle.stop() }
                     },
                     onHorizontalDrag = { change, amount ->
                         change.consume()
                         total += amount
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
                         if (expanded && !reduceMotion) {
                             val width = size.width.toFloat().coerceAtLeast(1f)
                             val base = if (back) backSign * 180f else 0f
-                            val target = (base + (total / width) * 180f)
-                                .coerceIn(-540f, 540f)
+                            // 手指滑过 0.6 个卡宽走完 180°，比 1:1 更跟手
+                            val target = (base + (total / width) * 300f)
+                                .coerceIn(-360f, 360f)
                             scope.launch { flipAngle.snapTo(target) }
                         }
                     },
                     onDragEnd = {
                         dragging = false
                         val width = size.width.toFloat().coerceAtLeast(1f)
-                        val threshold = width * 0.18f
-                        var target = 0f
-                        var targetBack = false
+                        val threshold = width * 0.28f
+                        val velocity = velocityTracker.calculateVelocity().x
+                        val wasBack = back
+                        var target = if (wasBack) backSign * 180f else 0f
+                        var flipped = false
                         if (!expanded) {
                             if (abs(total) >= threshold) onSelect()
                         } else {
-                            val base = if (back) backSign * 180f else 0f
-                            if (abs(total) >= threshold) {
-                                val direction = if (total < 0f) -1f else 1f
-                                target = base + direction * 180f
-                                targetBack = !back
-                                backSign = if (targetBack) {
-                                    if (target < 0f) -1f else 1f
-                                } else {
-                                    1f
-                                }
-                                back = targetBack
+                            val base = if (wasBack) backSign * 180f else 0f
+                            val farEnough = abs(total) >= threshold
+                            // 轻扫也算：位移不必过关，但速度要够，且方向和位移一致
+                            val flicked = abs(total) >= width * 0.08f &&
+                                abs(velocity) >= 900f * density &&
+                                velocity * total > 0f
+                            if (farEnough || flicked) {
+                                val driver = if (farEnough) total else velocity
+                                target = base + (if (driver < 0f) -180f else 180f)
+                                flipped = true
+                                back = !wasBack
+                                backSign = if (back) (if (target < 0f) -1f else 1f) else 1f
                                 onFlip()
                             } else {
                                 target = base
-                                targetBack = back
                             }
                         }
                         total = 0f
                         if (!expanded || reduceMotion) {
-                            scope.launch {
-                                flipAngle.snapTo(if (targetBack) target else 0f)
-                            }
+                            scope.launch { flipAngle.snapTo(if (back) target else 0f) }
                         } else {
+                            // 只把朝着落点的速度带进吸附，反向甩动不该拖着动画走
+                            val toward =
+                                if ((target - flipAngle.value) * velocity >= 0f) velocity else 0f
                             scope.launch {
                                 flipAngle.animateTo(
                                     targetValue = target,
-                                    animationSpec = spring(
-                                        dampingRatio = 0.86f,
-                                        stiffness = 360f
-                                    )
+                                    animationSpec = if (flipped) {
+                                        spring(
+                                            dampingRatio = 0.90f,
+                                            stiffness = 500f,
+                                            visibilityThreshold = 0.35f
+                                        )
+                                    } else {
+                                        spring(dampingRatio = 1.0f, stiffness = 600f)
+                                    },
+                                    initialVelocity = (toward * 300f / width).coerceIn(-720f, 720f)
                                 )
-                                if (!targetBack) flipAngle.snapTo(0f)
+                                if (!back) flipAngle.snapTo(0f)
                             }
                         }
                     },
@@ -219,10 +216,7 @@ fun WalletCardFace(
                             scope.launch {
                                 flipAngle.animateTo(
                                     targetValue = target,
-                                    animationSpec = spring(
-                                        dampingRatio = 0.86f,
-                                        stiffness = 360f
-                                    )
+                                    animationSpec = spring(dampingRatio = 1.0f, stiffness = 600f)
                                 )
                             }
                         }
@@ -253,62 +247,129 @@ fun WalletCardFace(
                 stateDescription = if (backVisible) "背面" else "正面"
             }
     ) {
-        Box(Modifier.fillMaxSize()) {
-            if (backVisible) {
-                CardBarcodeBack(card, imageFile)
-            } else {
-                CardFront(card, imageFile)
-            }
-        }
-        if (stackLabel != null) {
-            Text(
-                text = stackLabel.ifBlank { "未命名卡片" },
-                color = Color.Black,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 12.dp, top = 10.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.White.copy(alpha = 0.90f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
-        }
+        // 阴影层：不参与旋转，只按整卡轮廓投影。侧立时卡片本体变窄，阴影若保持全宽
+        // 会剩下一大片矩形；所以让它随侧立程度淡出并向下偏移，像卡片立起来投在地上。
         Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 10.dp, end = 10.dp)
-                .size(48.dp)
-                .testTag("card_edit")
-                .clickable(
-                    role = Role.Button,
-                    onClickLabel = "编辑卡片",
-                    onClick = onEdit
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    shape = cardShape
+                    clip = false
+                    val shadowAlpha = (1f - 0.88f * lift).coerceIn(0f, 1f)
+                    alpha = if (shadowAlpha < 0.02f) 0f else shadowAlpha
+                    translationY = 3.dp.toPx() * lift
+                    shadowElevation = (2.dp + 9.dp * lift).toPx()
+                }
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    rotationY = if (!expanded || reduceMotion) {
+                        0f
+                    } else if (backVisible) {
+                        normalizedAngle - 180f
+                    } else if (normalizedAngle > 270f) {
+                        normalizedAngle - 360f
+                    } else {
+                        normalizedAngle
+                    }
+                    // cameraDistance 取卡宽的 1.25 倍：近边被放大、远边被压缩，翻转中段
+                    // 上下边缘呈斜线。这是真机实测值——模拟器不走 3D 透视，测不出这个效果。
+                    cameraDistance = if (size.width > 64) size.width * 1.25f else 1250f
+                    // 展开过程中卡面随撑开的高度一起显形：卡片先"滑出来"，画面后跟上，
+                    // 而不是高度还没长开就先整张画好、再被从下往上顶出来。
+                    alpha = reveal.coerceIn(0f, 1f)
+                    // 侧立时整卡抬起 4dp 并微微放大，像被手指拿起来，而不是纸片变窄
+                    translationY = -4.dp.toPx() * lift
+                    scaleX = pressScale * (1f + 0.012f * lift)
+                    scaleY = scaleX
+                    transformOrigin = TransformOrigin.Center
+                    shape = cardShape
+                    clip = true
+                }
+                .drawWithContent {
+                    drawContent()
+                    if (lift > 0.002f) {
+                        // 受光：整体随侧立压暗，上限 14%
+                        drawRect(Color.Black.copy(alpha = 0.14f * lift))
+                        // 远端再压一层，近亮远暗，立体感更接近实体卡
+                        val farSide = if (normalizedAngle in 0f..180f) 1f else -1f
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                if (farSide > 0f) {
+                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.10f * lift))
+                                } else {
+                                    listOf(Color.Black.copy(alpha = 0.10f * lift), Color.Transparent)
+                                }
+                            )
+                        )
+                    }
+                }
+                .background(Brush.linearGradient(palette.gradient))
+                .border(
+                    width = WalletDimens.hairline,
+                    color = palette.border,
+                    shape = cardShape
                 )
-                .semantics { contentDescription = "编辑卡片" },
-            contentAlignment = Alignment.Center
         ) {
+            Box(Modifier.fillMaxSize()) {
+                if (backVisible) {
+                    CardBarcodeBack(card, imageFile)
+                } else {
+                    CardFront(card, imageFile)
+                }
+            }
+            if (stackLabel != null) {
+                Text(
+                    text = stackLabel.ifBlank { "未命名卡片" },
+                    color = Color.Black,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 12.dp, top = 10.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.White.copy(alpha = 0.90f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
             Box(
-                Modifier
-                    .size(36.dp)
-                    .background(
-                        if (palette.isLight) {
-                            Color.White.copy(alpha = 0.84f)
-                        } else {
-                            Color.Black.copy(alpha = 0.46f)
-                        },
-                        CircleShape
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 10.dp, end = 10.dp)
+                    .size(48.dp)
+                    .testTag("card_edit")
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = "编辑卡片",
+                        onClick = onEdit
                     )
-                    .border(WalletDimens.hairline, palette.border, CircleShape),
+                    .semantics { contentDescription = "编辑卡片" },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    Icons.Rounded.Edit,
-                    contentDescription = null,
-                    tint = palette.onCard,
-                    modifier = Modifier.size(18.dp)
-                )
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .background(
+                            if (palette.isLight) {
+                                Color.White.copy(alpha = 0.84f)
+                            } else {
+                                Color.Black.copy(alpha = 0.46f)
+                            },
+                            CircleShape
+                        )
+                        .border(WalletDimens.hairline, palette.border, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Edit,
+                        contentDescription = null,
+                        tint = palette.onCard,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
         if (showViewer) {
