@@ -13,7 +13,19 @@
 - 锁：6 位 PIN 数字键盘、密码、3×3 手势、指纹；启用指纹后进入应用自动弹出指纹提示，取消或失败回退凭据；可设置自动锁定时间。
 - 备份：导出明文 ZIP 或密码加密 ZIP（CMZ1），并从两种格式恢复；`cards.json` 保存裁切坐标，图片目录保存未裁切原图；支持合并或整包替换。
 - 主题与图标：默认浅色；跟随系统 / 浅色 / 深色；经典 / 极简 / 暖调三种风格，桌面图标随风格切换（退出应用后生效）。
-- 更新：内置 OTA 检测，读取 GitHub Release 最新的 `v*` 标签与 APK 资源；可在设置里选择更新源（GitHub 官方 / gh-proxy 加速 / 自定义 JSON 地址），支持启动时静默检测、下载进度与交给系统安装器。卡片数据不参与上传，网络仅用于检测和下载安装包。
+- 更新：内置 OTA 检测，读取 GitHub Release 最新的 `v*` 标签与 APK 资源；默认使用 gh-proxy 加速源，可在设置里切换（GitHub 官方 / gh-proxy 加速 / 自定义 JSON 地址），支持启动时静默检测、下载进度与交给系统安装器。卡片数据不参与上传，网络仅用于检测和下载安装包。
+
+## 截图
+
+| 卡包（手风琴堆叠） | 条码展示 | 验证码 |
+| --- | --- | --- |
+| <img src="screenshots/home.png" width="220" alt="卡包首页"> | <img src="screenshots/flip-barcode.png" width="220" alt="卡面背面与条码"> | <img src="screenshots/otp.png" width="220" alt="本机生成 TOTP 验证码"> |
+
+| 裁切放大镜 | 设置与更新源 |
+| --- | --- |
+| <img src="screenshots/crop-loupe.png" width="220" alt="裁切页拖动角点时的放大镜"> | <img src="screenshots/settings.png" width="220" alt="设置页数据与更新源"> |
+
+截图取自模拟器（1280×2856，等比缩放到宽 420），卡面与账号均为示例数据。
 
 ## 构建
 
@@ -62,7 +74,7 @@ versionCode = MAJOR * 100000 + MINOR * 1000 + PATCH * 10
 - `ApkInstaller`：下载到 `cacheDir`，经 `FileProvider`（authority `{applicationId}.updates`）交给系统安装器；安装前检查未知来源权限。
 - 四个设置项：更新源、自定义地址、启动时检查、忽略某版本（`SettingsStore`）。
 
-更新源：
+更新源（默认 gh-proxy 加速）：
 
 | 源 | 说明 |
 | --- | --- |

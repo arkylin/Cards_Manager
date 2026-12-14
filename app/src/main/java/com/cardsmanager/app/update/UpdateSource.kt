@@ -21,7 +21,11 @@ enum class UpdateSource(
     );
 
     companion object {
+        /**
+         * 缺省用 gh-proxy 加速：国内直连 api.github.com 经常被限流或不可达，
+         * 默认值应该是一次就能成功的那个。想直连的可在设置里切回 GitHub 官方。
+         */
         fun fromName(value: String?): UpdateSource =
-            entries.firstOrNull { it.name == value } ?: GITHUB
+            entries.firstOrNull { it.name == value } ?: GH_PROXY
     }
 }

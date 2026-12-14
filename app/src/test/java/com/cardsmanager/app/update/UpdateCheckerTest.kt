@@ -94,9 +94,12 @@ class UpdateCheckerTest {
     }
 
     @Test
-    fun updateSourceFallsBackToGithub() {
-        assertEquals(UpdateSource.GITHUB, UpdateSource.fromName(null))
-        assertEquals(UpdateSource.GITHUB, UpdateSource.fromName("nonsense"))
+    fun updateSourceDefaultsToGhProxy() {
+        // 首次安装没有存过偏好，默认必须走国内能直连的 gh-proxy
+        assertEquals(UpdateSource.GH_PROXY, UpdateSource.fromName(null))
+        assertEquals(UpdateSource.GH_PROXY, UpdateSource.fromName("nonsense"))
+        assertEquals(UpdateSource.GITHUB, UpdateSource.fromName("GITHUB"))
         assertEquals(UpdateSource.GH_PROXY, UpdateSource.fromName("GH_PROXY"))
+        assertEquals(UpdateSource.CUSTOM, UpdateSource.fromName("CUSTOM"))
     }
 }
