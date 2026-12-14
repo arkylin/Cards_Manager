@@ -78,6 +78,7 @@ fun AccordionCardPack(
     onEdit: (CardRecord) -> Unit,
     modifier: Modifier = Modifier,
     stacked: Boolean = true,
+    showPhoto: Boolean = true,
     onMove: (Int, Int) -> Unit = { _, _ -> }
 ) {
     val reduceMotion = rememberReduceMotion()
@@ -219,6 +220,7 @@ fun AccordionCardPack(
                                     onEdit = { onEdit(card) },
                                     cardHeight = cardHeight,
                                     collapseOnTap = stacked,
+                                    showPhoto = showPhoto,
                                     stackLabel = if (stacked && expanded && card.frontImage != null) {
                                         card.name
                                     } else {

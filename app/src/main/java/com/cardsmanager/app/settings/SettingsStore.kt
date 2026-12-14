@@ -22,6 +22,16 @@ enum class ThemeStyle {
     }
 }
 
+/** 首页卡片正面显示什么：照片，还是仅主题配色。 */
+enum class CardFaceMode {
+    PHOTO, COLOR;
+
+    companion object {
+        fun fromName(value: String?): CardFaceMode =
+            entries.firstOrNull { it.name == value } ?: PHOTO
+    }
+}
+
 enum class LockTimeout(val seconds: Int, val label: String) {
     IMMEDIATE(0, "立即"),
     THIRTY_SECONDS(30, "30 秒"),
@@ -43,6 +53,11 @@ class SettingsStore(context: Context) {
         private set
 
     var stackCards by mutableStateOf(prefs.getBoolean(KEY_STACK_CARDS, true))
+        private set
+
+    var cardFaceMode by mutableStateOf(
+        CardFaceMode.fromName(prefs.getString(KEY_CARD_FACE_MODE, null))
+    )
         private set
 
     var lockTimeout by mutableStateOf(
@@ -82,6 +97,11 @@ class SettingsStore(context: Context) {
     fun updateStackCards(enabled: Boolean) {
         stackCards = enabled
         prefs.edit().putBoolean(KEY_STACK_CARDS, enabled).apply()
+    }
+
+    fun updateCardFaceMode(mode: CardFaceMode) {
+        cardFaceMode = mode
+        prefs.edit().putString(KEY_CARD_FACE_MODE, mode.name).apply()
     }
 
     fun updateLockTimeout(timeout: LockTimeout) {
@@ -124,6 +144,7 @@ class SettingsStore(context: Context) {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_THEME_STYLE = "theme_style"
         private const val KEY_STACK_CARDS = "stack_cards"
+        private const val KEY_CARD_FACE_MODE = "card_face_mode"
         private const val KEY_LOCK_TIMEOUT = "lock_timeout_seconds"
         private const val KEY_UPDATE_SOURCE = "update_source"
         private const val KEY_CUSTOM_UPDATE_URL = "custom_update_url"

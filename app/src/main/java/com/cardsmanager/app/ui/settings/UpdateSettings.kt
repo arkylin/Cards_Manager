@@ -126,7 +126,8 @@ fun UpdateSettingsSection(
         message = null
         scope.launch {
             runCatching {
-                val url = checker.downloadUrl(settings.updateSource, info.downloadUrl)
+                // info.downloadUrl 在解析发版信息时已按更新源处理过
+                val url = info.downloadUrl
                 val fileName = "CardsManager-${info.versionName}.apk"
                 installer.download(url, fileName) { progress = it }
             }.onSuccess { file ->

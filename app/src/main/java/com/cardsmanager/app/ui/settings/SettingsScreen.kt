@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -68,7 +67,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -83,13 +81,14 @@ import com.cardsmanager.app.security.BiometricHelper
 import com.cardsmanager.app.security.AppLockGate
 import com.cardsmanager.app.security.CryptoManager
 import com.cardsmanager.app.security.LockType
+import com.cardsmanager.app.settings.CardFaceMode
 import com.cardsmanager.app.settings.LockTimeout
 import com.cardsmanager.app.settings.SettingsStore
 import com.cardsmanager.app.settings.ThemeMode
 import com.cardsmanager.app.settings.ThemeStyle
-import com.cardsmanager.app.settings.LauncherIcon
 import com.cardsmanager.app.settings.LauncherIconController
-import com.cardsmanager.app.R
+import com.cardsmanager.app.settings.toLauncherIcon
+import com.cardsmanager.app.ui.components.AppMark
 import com.cardsmanager.app.ui.components.ChoiceChip
 import com.cardsmanager.app.ui.components.GroupedSurface
 import com.cardsmanager.app.ui.components.ListDivider
@@ -106,7 +105,6 @@ import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletShapes
 import com.cardsmanager.app.ui.theme.WalletSpacing
 import com.cardsmanager.app.ui.theme.WalletDimens
-import com.cardsmanager.app.ui.theme.walletColors
 import com.cardsmanager.app.ui.theme.rememberReduceMotion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -180,7 +178,7 @@ fun SettingsScreen(
 
     fun selectStyle(style: ThemeStyle) {
         settings.updateThemeStyle(style)
-        if (!LauncherIconController.apply(context, iconForStyle(style))) {
+        if (!LauncherIconController.apply(context, style.toLauncherIcon())) {
             toast("图标设置保存失败")
         }
     }
@@ -375,6 +373,21 @@ fun SettingsScreen(
                             ),
                             selected = settings.themeStyle,
                             onSelect = ::selectStyle
+                        )
+                        ListDivider(startPadding = 0)
+                        Text("卡面", color = colors.textSecondary, style = MaterialTheme.typography.labelMedium)
+                        SegmentedControl(
+                            options = listOf(
+                                CardFaceMode.PHOTO to "卡面照片",
+                                CardFaceMode.COLOR to "只显示配色"
+                            ),
+                            selected = settings.cardFaceMode,
+                            onSelect = settings::updateCardFaceMode
+                        )
+                        Text(
+                            "选「只显示配色」后首页卡片只画主题渐变，照片仍可在卡片里查看",
+                            color = colors.textTertiary,
+                            style = MaterialTheme.typography.bodySmall
                         )
                         ListDivider(startPadding = 0)
                         Text("应用图标", color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
@@ -860,12 +873,6 @@ private fun ActionPill(
     }
 }
 
-private fun iconForStyle(style: ThemeStyle): LauncherIcon = when (style) {
-    ThemeStyle.CLASSIC -> LauncherIcon.CLASSIC
-    ThemeStyle.MINIMAL -> LauncherIcon.MINIMAL
-    ThemeStyle.WARM -> LauncherIcon.WARM
-}
-
 @Composable
 private fun LauncherIconOption(
     style: ThemeStyle,
@@ -874,16 +881,10 @@ private fun LauncherIconOption(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalWalletColors.current
-    val styleColors = walletColors(colors.dark, style)
     val label = when (style) {
         ThemeStyle.CLASSIC -> "经典"
         ThemeStyle.MINIMAL -> "极简"
         ThemeStyle.WARM -> "暖调"
-    }
-    val foreground = when (style) {
-        ThemeStyle.CLASSIC -> R.drawable.ic_launcher_classic_foreground
-        ThemeStyle.MINIMAL -> R.drawable.ic_launcher_minimal_foreground
-        ThemeStyle.WARM -> R.drawable.ic_launcher_warm_foreground
     }
     Column(
         modifier.clip(WalletShapes.field)
@@ -893,11 +894,7 @@ private fun LauncherIconOption(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(WalletSpacing.xs)
     ) {
-        Image(
-            painterResource(foreground), contentDescription = null,
-            modifier = Modifier.size(WalletDimens.toolbarHeight)
-                .background(styleColors.fieldFill, WalletShapes.field)
-        )
+        AppMark(icon = style.toLauncherIcon(), size = WalletDimens.toolbarHeight)
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(WalletSpacing.xxs)) {
             Text(label, color = if (selected) colors.accent else colors.textPrimary,

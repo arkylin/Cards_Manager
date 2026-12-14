@@ -94,6 +94,34 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun ghProxyUrlIsNotPrefixedTwice() {
+        val asset = "https://github.com/a/b/releases/download/v1.7.0/app.apk"
+        val proxied = "https://gh-proxy.com/$asset"
+        // 已经带前缀的地址原样返回，避免代理请求自己导致 404
+        assertEquals(proxied, checker.downloadUrl(UpdateSource.GH_PROXY, proxied))
+    }
+
+    @Test
+    fun parsedDownloadUrlCanBeUsedDirectly() {
+        val body = """
+            {
+              "tag_name": "v1.7.3",
+              "assets": [
+                {"name": "CardsManager-1.7.3-release.apk", "browser_download_url": "https://github.com/a/b/releases/download/v1.7.3/CardsManager-1.7.3-release.apk", "size": 57044332}
+              ]
+            }
+        """.trimIndent()
+        val info = checker.parseRelease(body, UpdateSource.GH_PROXY)
+        assertNotNull(info)
+        val expected =
+            "https://gh-proxy.com/https://github.com/a/b/releases/download/v1.7.3/CardsManager-1.7.3-release.apk"
+        assertEquals(expected, info!!.downloadUrl)
+        // 下载时直接用 info.downloadUrl，再经过一次计算也不能变
+        assertEquals(expected, checker.downloadUrl(UpdateSource.GH_PROXY, info.downloadUrl))
+        assertEquals(1, Regex("gh-proxy\\.com").findAll(expected).count())
+    }
+
+    @Test
     fun updateSourceDefaultsToGhProxy() {
         // 首次安装没有存过偏好，默认必须走国内能直连的 gh-proxy
         assertEquals(UpdateSource.GH_PROXY, UpdateSource.fromName(null))

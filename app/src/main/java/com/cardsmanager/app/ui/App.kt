@@ -36,9 +36,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -84,10 +81,12 @@ import com.cardsmanager.app.scan.CardTextParser
 import com.cardsmanager.app.scan.CardTextRecognizer
 import com.cardsmanager.app.scan.CardTextSuggestions
 import com.cardsmanager.app.security.WalletSecurity
+import com.cardsmanager.app.settings.CardFaceMode
 import com.cardsmanager.app.settings.LauncherIcon
 import com.cardsmanager.app.settings.LauncherIconController
 import com.cardsmanager.app.settings.SettingsStore
 import com.cardsmanager.app.settings.ThemeStyle
+import com.cardsmanager.app.settings.toLauncherIcon
 import com.cardsmanager.app.state.CardStore
 import com.cardsmanager.app.state.OtpStore
 import com.cardsmanager.app.ui.camera.CameraCaptureScreen
@@ -108,10 +107,9 @@ import androidx.core.content.pm.PackageInfoCompat
 import com.cardsmanager.app.ui.theme.CardsManagerTheme
 import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletMotion
-import com.cardsmanager.app.ui.theme.WalletShapes
 import com.cardsmanager.app.ui.theme.WalletSpacing
 import com.cardsmanager.app.ui.theme.rememberReduceMotion
-import com.cardsmanager.app.ui.components.GlassSurface
+import com.cardsmanager.app.ui.components.AppMark
 import com.cardsmanager.app.ui.components.WalletBackdrop
 import com.cardsmanager.app.ui.components.WalletTab
 import com.cardsmanager.app.ui.components.WalletTabBar
@@ -225,7 +223,7 @@ private fun WalletRoot(settings: SettingsStore) {
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         when {
-            !bootstrapDone -> BootstrapScreen()
+            !bootstrapDone -> BootstrapScreen(settings.themeStyle.toLauncherIcon())
             keyLost -> KeyLostScreen(
                 onReset = {
                     scope.launch {
@@ -248,6 +246,7 @@ private fun WalletRoot(settings: SettingsStore) {
                 lockType = lockType,
                 pinLength = pinLength,
                 biometricEnabled = biometricEnabled && biometric?.canAuthenticate() == true,
+                icon = settings.themeStyle.toLauncherIcon(),
                 autoPromptSessionId = lockVersion,
                 submitting = submitting,
                 error = lockError,
@@ -291,7 +290,7 @@ private fun WalletRoot(settings: SettingsStore) {
 }
 
 @Composable
-private fun BootstrapScreen() {
+private fun BootstrapScreen(icon: LauncherIcon) {
     val colors = LocalWalletColors.current
     WalletBackdrop {
         Column(
@@ -299,21 +298,7 @@ private fun BootstrapScreen() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            GlassSurface(
-                modifier = Modifier.size(78.dp),
-                shape = WalletShapes.circle,
-                fill = colors.accentSoft,
-                elevation = 10.dp
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Rounded.AccountBalanceWallet,
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
-            }
+            AppMark(icon = icon, size = 78.dp)
             Spacer(Modifier.height(WalletSpacing.xl))
             Text("卡包", color = colors.textPrimary, style = MaterialTheme.typography.displayMedium)
             Spacer(Modifier.height(WalletSpacing.xs))
@@ -695,6 +680,7 @@ private fun WalletSession(
                             }
                         },
                         stacked = settings.stackCards,
+                        showCardPhoto = settings.cardFaceMode == CardFaceMode.PHOTO,
                         availableUpdateVersion = availableUpdate?.versionName,
                         onUpdateClick = {
                             availableUpdate = null
@@ -986,12 +972,6 @@ private data class OcrDialogState(
     val lines: List<String>,
     val suggestions: CardTextSuggestions
 )
-
-private fun ThemeStyle.toLauncherIcon(): LauncherIcon = when (this) {
-    ThemeStyle.CLASSIC -> LauncherIcon.CLASSIC
-    ThemeStyle.MINIMAL -> LauncherIcon.MINIMAL
-    ThemeStyle.WARM -> LauncherIcon.WARM
-}
 
 private fun clearWalletFiles(context: Context) {
     val paths = StoragePaths(context)

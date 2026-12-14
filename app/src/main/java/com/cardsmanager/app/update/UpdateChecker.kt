@@ -34,10 +34,12 @@ class UpdateChecker(private val repo: String = DEFAULT_REPO) {
     }
 
     fun downloadUrl(source: UpdateSource, assetUrl: String): String = when (source) {
-        UpdateSource.GH_PROXY -> if (assetUrl.startsWith("http")) {
-            "$GH_PROXY_PREFIX$assetUrl"
-        } else {
-            assetUrl
+        // parseRelease 已经按更新源生成过下载地址，这里再叠一层前缀会让代理去请求
+        // gh-proxy.com/gh-proxy.com/... 并返回 404，所以先判断是否已经加过。
+        UpdateSource.GH_PROXY -> when {
+            assetUrl.startsWith(GH_PROXY_PREFIX) -> assetUrl
+            assetUrl.startsWith("http") -> "$GH_PROXY_PREFIX$assetUrl"
+            else -> assetUrl
         }
         else -> assetUrl
     }

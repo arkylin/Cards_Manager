@@ -4,6 +4,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.annotation.ColorRes
+import androidx.annotation.DrawableRes
+import com.cardsmanager.app.R
 
 enum class LauncherIcon(val alias: String) {
     CLASSIC("ClassicLauncher"),
@@ -14,6 +17,30 @@ enum class LauncherIcon(val alias: String) {
         fun fromStored(value: String?): LauncherIcon =
             entries.firstOrNull { it.name == value } ?: CLASSIC
     }
+}
+
+/** 图标前景，闪屏、锁定页等应用内位置都用同一份资源。 */
+@get:DrawableRes
+val LauncherIcon.foregroundRes: Int
+    get() = when (this) {
+        LauncherIcon.CLASSIC -> R.drawable.ic_launcher_classic_foreground
+        LauncherIcon.MINIMAL -> R.drawable.ic_launcher_minimal_foreground
+        LauncherIcon.WARM -> R.drawable.ic_launcher_warm_foreground
+    }
+
+/** 前景画在哪个底色上：极简是深底，其余两套是浅底。 */
+@get:ColorRes
+val LauncherIcon.markBackgroundRes: Int
+    get() = when (this) {
+        LauncherIcon.MINIMAL -> R.color.launcher_background_minimal
+        else -> R.color.launcher_background
+    }
+
+/** 风格与图标一一对应，换风格就是换图标。 */
+fun ThemeStyle.toLauncherIcon(): LauncherIcon = when (this) {
+    ThemeStyle.CLASSIC -> LauncherIcon.CLASSIC
+    ThemeStyle.MINIMAL -> LauncherIcon.MINIMAL
+    ThemeStyle.WARM -> LauncherIcon.WARM
 }
 
 internal data class AliasSwitch(val alias: String, val enabled: Boolean)

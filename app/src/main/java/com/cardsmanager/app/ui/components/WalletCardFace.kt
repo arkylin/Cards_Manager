@@ -89,6 +89,7 @@ fun WalletCardFace(
     cardHeight: Dp = WalletDimens.cardHeight,
     stackLabel: String? = null,
     collapseOnTap: Boolean = true,
+    showPhoto: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -334,7 +335,7 @@ fun WalletCardFace(
                 if (backVisible) {
                     CardBarcodeBack(card, imageFile)
                 } else {
-                    CardFront(card, imageFile)
+                    CardFront(card, imageFile, showPhoto)
                 }
             }
             if (stackLabel != null) {
@@ -404,10 +405,14 @@ fun WalletCardFace(
 }
 
 @Composable
-private fun CardFront(card: CardRecord, imageFile: (String?) -> File?) {
+private fun CardFront(
+    card: CardRecord,
+    imageFile: (String?) -> File?,
+    showPhoto: Boolean
+) {
     val palette = card.theme.palette()
     Box(Modifier.fillMaxSize()) {
-        CardBackground(card, imageFile)
+        CardBackground(card, imageFile, showPhoto)
         if (card.frontImage == null) {
             Icon(
                 imageVector = card.category.icon,

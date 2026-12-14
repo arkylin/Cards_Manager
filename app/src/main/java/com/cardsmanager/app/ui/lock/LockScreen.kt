@@ -3,7 +3,6 @@
 package com.cardsmanager.app.ui.lock
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -45,11 +44,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.cardsmanager.app.security.LockType
 import com.cardsmanager.app.security.AppLockGate
+import com.cardsmanager.app.settings.LauncherIcon
+import com.cardsmanager.app.ui.components.AppMark
 import com.cardsmanager.app.ui.components.PrimaryActionButton
 import com.cardsmanager.app.ui.components.WalletBackdrop
 import com.cardsmanager.app.ui.components.WalletTextField
 import com.cardsmanager.app.ui.theme.LocalWalletColors
-import com.cardsmanager.app.ui.theme.WalletShapes
 import com.cardsmanager.app.ui.theme.WalletSpacing
 
 @Composable
@@ -57,6 +57,7 @@ fun LockScreen(
     lockType: LockType,
     pinLength: Int,
     biometricEnabled: Boolean,
+    icon: LauncherIcon,
     submitting: Boolean,
     error: String?,
     onSecret: (CharArray) -> Unit,
@@ -105,19 +106,7 @@ fun LockScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-            Box(
-                modifier = Modifier.size(72.dp).background(colors.surface, WalletShapes.circle),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
-            }
+            AppMark(icon = icon, size = 76.dp)
             Spacer(Modifier.height(WalletSpacing.lg))
             Text(
                 text = "解锁卡包",

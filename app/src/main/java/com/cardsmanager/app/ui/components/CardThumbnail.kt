@@ -67,14 +67,16 @@ fun CardThumbnail(card: CardRecord, modifier: Modifier = Modifier) {
 @Composable
 internal fun BoxScope.CardBackground(
     card: CardRecord,
-    imageFile: (String?) -> File?
+    imageFile: (String?) -> File?,
+    showPhoto: Boolean = true
 ) {
     val palette = card.theme.palette()
-    val image = rememberCardImage(
-        imageFile(card.frontImage),
-        maxEdge = 1600,
-        crop = card.frontCrop
-    )
+    // 关掉卡面照片时连解码都跳过，几十张卡滚动也不会反复读图
+    val image = if (showPhoto) {
+        rememberCardImage(imageFile(card.frontImage), maxEdge = 1600, crop = card.frontCrop)
+    } else {
+        null
+    }
     Box(
         Modifier
             .matchParentSize()
