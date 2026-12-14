@@ -3,6 +3,7 @@ package com.cardsmanager.app.data
 import android.content.ContentResolver
 import android.graphics.BitmapFactory
 import android.net.Uri
+import com.cardsmanager.app.model.CardOrdering
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.model.CropQuad
 import com.cardsmanager.app.security.CryptoManager
@@ -99,7 +100,7 @@ internal object WalletRestorePlanner {
     ): RestorePlan {
         if (mode == BackupImportMode.REPLACE) {
             return RestorePlan(
-                cards = incoming.map { it.record }.sortedByDescending { it.createdAt },
+                cards = CardOrdering.sorted(incoming.map { it.record }),
                 added = incoming.size,
                 updated = 0
             )
@@ -138,7 +139,7 @@ internal object WalletRestorePlanner {
         }
 
         return RestorePlan(
-            cards = merged.values.sortedByDescending { it.createdAt },
+            cards = CardOrdering.sorted(merged.values.toList()),
             added = added,
             updated = updated
         )

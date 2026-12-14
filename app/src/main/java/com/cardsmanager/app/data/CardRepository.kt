@@ -3,6 +3,7 @@ package com.cardsmanager.app.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import com.cardsmanager.app.model.CardOrdering
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.model.ImageSlot
 import com.cardsmanager.app.security.CryptoManager
@@ -64,7 +65,7 @@ class CardRepository(
         val raw = crypto.decrypt(rawBytes)?.toString(Charsets.UTF_8)
         val decoded = raw?.let(::tryDecode)
         if (decoded != null && decoded.skipped == 0) {
-            return@withContext WalletLoadResult(decoded.cards.sortedByDescending { it.createdAt })
+            return@withContext WalletLoadResult(CardOrdering.sorted(decoded.cards))
         }
 
         if (decoded == null) {
@@ -78,7 +79,7 @@ class CardRepository(
         backupCorrupt(rawBytes)
         return@withContext if (decoded != null) {
             WalletLoadResult(
-                decoded.cards.sortedByDescending { it.createdAt },
+                CardOrdering.sorted(decoded.cards),
                 "部分卡片数据损坏，已保留原始备份"
             )
         } else {
@@ -126,7 +127,7 @@ class CardRepository(
         val decoded = tryDecode(raw) ?: return null
         if (decoded.skipped > 0) return null
         writeEncryptedBytes(bytes)
-        return decoded.cards.sortedByDescending { it.createdAt }
+        return CardOrdering.sorted(decoded.cards)
     }
 
     private fun writePayload(payload: String): Boolean {

@@ -13,6 +13,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,6 +32,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.Icons
@@ -50,6 +53,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -192,10 +198,30 @@ private fun WalletRoot(settings: SettingsStore) {
         }
     )
 
+    // 底部主导航在标签根页面才出现；系统导航栏区域跟着它的底色走，
+    // 手势条/三键导航才不会在半透明背景上留一条和栏体不一致的色带。
+    var bottomChromeVisible by remember { mutableStateOf(false) }
+    val bottomChrome by animateColorAsState(
+        targetValue = if (bottomChromeVisible) colors.surface else colors.background,
+        animationSpec = tween(160, easing = WalletMotion.easeOut),
+        label = "bottom-chrome"
+    )
+    val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Box(
         Modifier
             .fillMaxSize()
             .background(colors.background)
+            .drawBehind {
+                if (navBarInset > 0.dp) {
+                    val bandHeight = navBarInset.toPx()
+                    drawRect(
+                        color = bottomChrome,
+                        topLeft = Offset(0f, size.height - bandHeight),
+                        size = Size(size.width, bandHeight)
+                    )
+                }
+            }
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         when {
@@ -257,7 +283,8 @@ private fun WalletRoot(settings: SettingsStore) {
             else -> WalletSession(
                 settings = settings,
                 crypto = crypto,
-                onSettingsChanged = { lockVersion++ }
+                onSettingsChanged = { lockVersion++ },
+                onTabRootChange = { bottomChromeVisible = it }
             )
         }
     }
@@ -309,7 +336,8 @@ private fun BootstrapScreen() {
 private fun WalletSession(
     settings: SettingsStore,
     crypto: CryptoManager,
-    onSettingsChanged: () -> Unit
+    onSettingsChanged: () -> Unit,
+    onTabRootChange: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -347,10 +375,9 @@ private fun WalletSession(
     }
     LaunchedEffect(store.loading, store.cards.toList()) {
         if (!store.loading) {
-            if (store.cards.isEmpty()) {
+            // 默认全部合上：只有展开的那张被删除或替换后才清空，不再自动打开第一张
+            if (expandedCardId != null && store.cards.none { it.id == expandedCardId }) {
                 expandedCardId = null
-            } else if (store.cards.none { it.id == expandedCardId }) {
-                expandedCardId = store.cards.first().id
             }
         }
     }
@@ -504,7 +531,9 @@ private fun WalletSession(
     }
 
     fun startAdd() {
-        draft = CardDraft()
+        // 新卡片默认排在最后：取当前最大排序值加一，用户之后可以自己改
+        val nextOrder = (store.cards.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        draft = CardDraft(sortOrder = nextOrder)
         navigator.push(AppScreen.Form(editId = null))
     }
 
@@ -595,6 +624,10 @@ private fun WalletSession(
     fun isTabRoot(screen: AppScreen): Boolean =
         screen is AppScreen.Home || screen is AppScreen.Otp
 
+    // 底部栏显隐由这里决定，根页面之外的页签不显示，系统导航栏区域跟着一起收色
+    LaunchedEffect(navigator.current) { onTabRootChange(isTabRoot(navigator.current)) }
+    DisposableEffect(Unit) { onDispose { onTabRootChange(false) } }
+
     fun selectTab(tab: WalletTab) {
         val target: AppScreen = when (tab) {
             WalletTab.CARDS -> AppScreen.Home
@@ -656,6 +689,11 @@ private fun WalletSession(
                         onAdd = { startAdd() },
                         onSettings = { navigator.push(AppScreen.Settings) },
                         onEdit = { card -> startEdit(card.id) },
+                        onMove = { from, to ->
+                            scope.launch {
+                                if (!store.move(from, to)) toast(store.error ?: "保存失败")
+                            }
+                        },
                         stacked = settings.stackCards,
                         availableUpdateVersion = availableUpdate?.versionName,
                         onUpdateClick = {
@@ -711,7 +749,7 @@ private fun WalletSession(
                                             scope.launch {
                                                 if (store.delete(card)) {
                                                     if (expandedCardId == card.id) {
-                                                        expandedCardId = store.cards.firstOrNull()?.id
+                                                        expandedCardId = null
                                                     }
                                                     draft = null
                                                     navigator.reset(AppScreen.Home)
@@ -733,7 +771,7 @@ private fun WalletSession(
                                         scope.launch {
                                             val saved = store.save(validated)
                                             if (saved != null) {
-                                                expandedCardId = saved.id
+                                                expandedCardId = null
                                                 navigator.reset(AppScreen.Home)
                                                 draft = null
                                             } else {

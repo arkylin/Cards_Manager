@@ -24,6 +24,7 @@ object CardJsonCodec {
                 put("id", card.id)
                 put("name", card.name)
                 put("category", card.category.name)
+                put("sortOrder", card.sortOrder)
                 putNullable("cardNumber", card.cardNumber)
                 putNullable("barcodeFormat", CardRecord.normalizeBarcodeFormat(card.barcodeFormat))
                 putNullable("holder", card.holder)
@@ -68,6 +69,7 @@ object CardJsonCodec {
                         id = id,
                         name = name,
                         category = CardCategory.fromName(item.optString("category")),
+                        sortOrder = item.optInt("sortOrder", 0),
                         cardNumber = item.optNullableString("cardNumber"),
                         barcodeFormat = CardRecord.normalizeBarcodeFormat(
                             item.optNullableString("barcodeFormat")

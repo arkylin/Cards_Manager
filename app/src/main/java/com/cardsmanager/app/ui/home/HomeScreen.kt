@@ -67,6 +67,7 @@ fun HomeScreen(
     onAdd: () -> Unit,
     onSettings: () -> Unit,
     onEdit: (CardRecord) -> Unit,
+    onMove: (Int, Int) -> Unit = { _, _ -> },
     stacked: Boolean = true,
     availableUpdateVersion: String? = null,
     onUpdateClick: () -> Unit = {}
@@ -129,6 +130,7 @@ fun HomeScreen(
                         expandedCardId = expandedCardId,
                         onExpandedChange = onExpandedChange,
                         onEdit = onEdit,
+                        onMove = onMove,
                         stacked = stacked
                     )
                 }

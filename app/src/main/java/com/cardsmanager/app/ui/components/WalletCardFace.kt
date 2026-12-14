@@ -6,7 +6,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -74,6 +76,7 @@ import kotlin.math.abs
 import kotlin.math.sin
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WalletCardFace(
     card: CardRecord,
@@ -81,9 +84,11 @@ fun WalletCardFace(
     expanded: Boolean,
     onFlip: () -> Unit,
     onSelect: () -> Unit,
+    onCollapse: () -> Unit,
     onEdit: () -> Unit,
     cardHeight: Dp = WalletDimens.cardHeight,
     stackLabel: String? = null,
+    collapseOnTap: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -222,27 +227,43 @@ fun WalletCardFace(
                     }
                 )
             }
-            .clickable(
+            .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Button,
                 onClickLabel = when {
                     !expanded -> "展开卡片"
+                    collapseOnTap -> "合上卡片"
                     hasMedia -> "查看大图"
                     else -> "卡片"
                 },
-                onClick = {
-                    if (!expanded) {
-                        onSelect()
-                    } else if (hasMedia) {
+                onLongClickLabel = "查看大图",
+                onLongClick = {
+                    if (expanded && hasMedia) {
                         viewerSide = if (backVisible) ImageSlot.BACK else ImageSlot.FRONT
                         showViewer = true
+                    }
+                },
+                onClick = {
+                    // 点一下打开，再点一下合上；平铺模式没有合上这回事，轻点仍然看大图
+                    when {
+                        !expanded -> onSelect()
+                        collapseOnTap -> onCollapse()
+                        hasMedia -> {
+                            viewerSide = if (backVisible) ImageSlot.BACK else ImageSlot.FRONT
+                            showViewer = true
+                        }
                     }
                 }
             )
             .testTag("wallet_card_${card.id}")
             .semantics(mergeDescendants = true) {
-                contentDescription = "卡片 ${card.name}，左右滑动切换正反面，轻点查看大图"
+                contentDescription = when {
+                    !expanded -> "卡片 ${card.name}，轻点展开"
+                    collapseOnTap ->
+                        "卡片 ${card.name}，左右滑动切换正反面，轻点合上，长按查看大图"
+                    else -> "卡片 ${card.name}，左右滑动切换正反面，轻点查看大图"
+                }
                 stateDescription = if (backVisible) "背面" else "正面"
             }
     ) {

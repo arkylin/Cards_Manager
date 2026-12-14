@@ -74,6 +74,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -262,6 +264,25 @@ fun CardFormScreen(
                                 )
                             }
                         }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(WalletSpacing.xs)) {
+                        WalletTextField(
+                            label = "排序",
+                            value = draft.sortOrder.toString(),
+                            placeholder = "数字越小越靠前",
+                            onValueChange = { value ->
+                                val digits = value.filter { it.isDigit() }.take(4)
+                                onDraftChange(draft.copy(sortOrder = digits.toIntOrNull() ?: 0))
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.testTag("form_sort_order")
+                        )
+                        Text(
+                            "越小越靠前；排序值相同的卡片按名称拼音排列。长按卡堆里的卡片也能直接拖动。",
+                            color = colors.textTertiary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
 
                     WalletTextField(

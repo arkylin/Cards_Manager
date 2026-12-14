@@ -4,6 +4,8 @@ data class CardRecord(
     val id: String,
     val name: String,
     val category: CardCategory = CardCategory.MEMBERSHIP,
+    /** 手动排序值：越小越靠前；相同时按名称拼音比较。 */
+    val sortOrder: Int = 0,
     val cardNumber: String? = null,
     val barcodeFormat: String? = null,
     val holder: String? = null,

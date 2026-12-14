@@ -39,6 +39,32 @@ class CardJsonCodecTest {
     }
 
     @Test
+    fun sortOrderRoundTrips() {
+        val card = CardRecord(id = "card-9", name = "Sorted", sortOrder = 7)
+
+        val decoded = CardJsonCodec.decode(CardJsonCodec.encode(listOf(card))).cards.single()
+
+        assertEquals(7, decoded.sortOrder)
+    }
+
+    @Test
+    fun legacyPayloadWithoutSortOrderDefaultsToZero() {
+        val payload = JSONObject()
+            .put("version", 1)
+            .put(
+                "cards",
+                JSONArray().put(
+                    JSONObject()
+                        .put("id", "legacy")
+                        .put("name", "Legacy")
+                )
+            )
+            .toString()
+
+        assertEquals(0, CardJsonCodec.decode(payload).cards.single().sortOrder)
+    }
+
+    @Test
     fun legacyPayloadWithoutCropsStillDecodes() {
         val payload = JSONObject()
             .put("version", 1)
