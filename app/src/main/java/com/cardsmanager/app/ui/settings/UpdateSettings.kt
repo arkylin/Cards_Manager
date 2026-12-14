@@ -283,13 +283,23 @@ fun UpdateSettingsSection(
 
     val info = available
     if (info != null) {
+        // 发版说明可能很长，只取开头几行，避免对话框被整段说明撑满屏
+        val summary = info.notes.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith(">") }
+            .take(5)
+            .joinToString("\n")
+        val message = buildString {
+            if (info.sizeLabel.isNotBlank()) append(info.sizeLabel)
+            if (summary.isNotBlank()) {
+                if (isNotEmpty()) append("\n\n")
+                append(summary)
+            }
+            if (isEmpty()) append("是否下载并安装？")
+        }
         WalletDialog(
             title = "发现新版本 ${info.versionName}",
-            message = if (info.sizeLabel.isBlank()) {
-                info.notes.ifBlank { "是否下载并安装？" }
-            } else {
-                "${info.sizeLabel}  ·  ${info.notes.ifBlank { "是否下载并安装？" }}"
-            },
+            message = message,
             confirmText = "下载并安装",
             confirmEnabled = !downloading,
             onConfirm = { startDownload(info) },
