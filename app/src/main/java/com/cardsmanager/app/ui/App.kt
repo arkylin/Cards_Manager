@@ -96,6 +96,9 @@ import com.cardsmanager.app.ui.otp.OtpEditorScreen
 import com.cardsmanager.app.ui.otp.OtpScanScreen
 import com.cardsmanager.app.ui.otp.OtpScreen
 import com.cardsmanager.app.ui.settings.SettingsScreen
+import com.cardsmanager.app.update.UpdateChecker
+import com.cardsmanager.app.update.UpdateInfo
+import androidx.core.content.pm.PackageInfoCompat
 import com.cardsmanager.app.ui.theme.CardsManagerTheme
 import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletMotion
@@ -323,9 +326,25 @@ private fun WalletSession(
     var expandedCardId by rememberSaveable { mutableStateOf<String?>(null) }
     var recognizing by remember { mutableStateOf(false) }
     var ocrDialog by remember { mutableStateOf<OcrDialogState?>(null) }
+    var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
 
     LaunchedEffect(store) { store.load() }
     LaunchedEffect(otpStore) { otpStore.load() }
+    // 启动后静默检测一次新版本；只在拿到比当前更新的版本且用户未忽略时提示
+    LaunchedEffect(settings.autoCheckUpdate, settings.updateSource, settings.customUpdateUrl) {
+        if (!settings.autoCheckUpdate) return@LaunchedEffect
+        val currentCode = runCatching {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            PackageInfoCompat.getLongVersionCode(info).toInt()
+        }.getOrDefault(0)
+        val found = runCatching {
+            UpdateChecker().check(settings.updateSource, settings.customUpdateUrl, currentCode)
+        }.getOrNull() ?: return@LaunchedEffect
+        settings.markUpdateChecked()
+        if (found.versionCode != settings.skippedUpdateVersion) {
+            availableUpdate = found
+        }
+    }
     LaunchedEffect(store.loading, store.cards.toList()) {
         if (!store.loading) {
             if (store.cards.isEmpty()) {
@@ -637,7 +656,12 @@ private fun WalletSession(
                         onAdd = { startAdd() },
                         onSettings = { navigator.push(AppScreen.Settings) },
                         onEdit = { card -> startEdit(card.id) },
-                        stacked = settings.stackCards
+                        stacked = settings.stackCards,
+                        availableUpdateVersion = availableUpdate?.versionName,
+                        onUpdateClick = {
+                            availableUpdate = null
+                            navigator.push(AppScreen.Settings)
+                        }
                     )
 
                     AppScreen.Otp -> OtpScreen(

@@ -1,6 +1,8 @@
 package com.cardsmanager.app.ui.home
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -34,6 +38,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -45,6 +51,7 @@ import com.cardsmanager.app.ui.components.PrimaryActionButton
 import com.cardsmanager.app.ui.components.WalletBackdrop
 import com.cardsmanager.app.ui.components.WalletIconButton
 import com.cardsmanager.app.ui.theme.LocalWalletColors
+import com.cardsmanager.app.ui.theme.WalletShapes
 import com.cardsmanager.app.ui.theme.WalletSpacing
 import com.cardsmanager.app.ui.theme.WalletDimens
 import com.cardsmanager.app.ui.theme.palette
@@ -60,7 +67,9 @@ fun HomeScreen(
     onAdd: () -> Unit,
     onSettings: () -> Unit,
     onEdit: (CardRecord) -> Unit,
-    stacked: Boolean = true
+    stacked: Boolean = true,
+    availableUpdateVersion: String? = null,
+    onUpdateClick: () -> Unit = {}
 ) {
     val homeScrollState = rememberScrollState()
 
@@ -91,6 +100,14 @@ fun HomeScreen(
             HomeHeader(
                 cardCount = cards.size
             )
+            if (availableUpdateVersion != null) {
+                UpdateBanner(
+                    version = availableUpdateVersion,
+                    onClick = onUpdateClick,
+                    modifier = Modifier.padding(horizontal = WalletSpacing.lg)
+                )
+                Spacer(Modifier.height(WalletSpacing.md))
+            }
             when {
                 loading -> LoadingWallet(Modifier.fillMaxWidth().weight(1f))
                 cards.isEmpty() -> EmptyWallet(
@@ -145,6 +162,46 @@ private fun HomeHeader(
             style = MaterialTheme.typography.bodySmall,
             color = colors.textSecondary
         )
+    }
+}
+
+@Composable
+private fun UpdateBanner(
+    version: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalWalletColors.current
+    Row(
+        modifier
+            .fillMaxWidth()
+            .testTag("home_update_banner")
+            .clip(WalletShapes.small)
+            .background(colors.accentSoft)
+            .clickable(role = Role.Button, onClickLabel = "查看更新", onClick = onClick)
+            .padding(horizontal = WalletSpacing.md, vertical = WalletSpacing.sm)
+            .semantics { contentDescription = "发现新版本 $version，轻点查看" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(WalletSpacing.sm)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.SystemUpdate,
+            contentDescription = null,
+            tint = colors.accent,
+            modifier = Modifier.size(WalletDimens.iconSize)
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                "发现新版本 $version",
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                "轻点前往设置下载安装",
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
     }
 }
 
@@ -225,7 +282,7 @@ private fun EmptyWallet(
                     modifier = Modifier.size(13.dp)
                 )
                 Text(
-                    text = "无需账号 · 无网络权限",
+                    text = "无需账号 · 数据仅存本机",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textTertiary
                 )

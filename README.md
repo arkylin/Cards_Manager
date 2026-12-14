@@ -13,7 +13,7 @@
 - 锁：6 位 PIN 数字键盘、密码、3×3 手势、指纹；启用指纹后进入应用自动弹出指纹提示，取消或失败回退凭据；可设置自动锁定时间。
 - 备份：导出明文 ZIP 或密码加密 ZIP（CMZ1），并从两种格式恢复；`cards.json` 保存裁切坐标，图片目录保存未裁切原图；支持合并或整包替换。
 - 主题与图标：默认浅色；跟随系统 / 浅色 / 深色；经典 / 极简 / 暖调三种风格，桌面图标随风格切换（退出应用后生效）。
-- 无网络权限：Manifest 中显式移除 `INTERNET` 与 `ACCESS_NETWORK_STATE`。
+- 更新：内置 OTA 检测，读取 GitHub Release 最新的 `v*` 标签与 APK 资源；可在设置里选择更新源（GitHub 官方 / gh-proxy 加速 / 自定义 JSON 地址），支持启动时静默检测、下载进度与交给系统安装器。卡片数据不参与上传，网络仅用于检测和下载安装包。
 
 ## 构建
 
@@ -50,11 +50,32 @@ versionCode = MAJOR * 100000 + MINOR * 1000 + PATCH * 10
 - 明文 ZIP 导出是显式操作，会提示其可被其他应用/电脑读取；需要保密时请使用加密导出。
 - ZIP 导入会拒绝路径穿越、异常文件、重复数据和超出限制的图片；图片在落盘前重新加密。
 - 忘记 PIN / 密码 / 手势后无法解密本地数据；指纹与导出是兜底。
-- 当前仓库的 Release 为私有仓库资产；如需公开下载，可将仓库设为 public。
+- 网络权限（`INTERNET` / `ACCESS_NETWORK_STATE`）只用于版本检测与下载安装包，卡片、图片与备份不会上传；请求仅访问更新源地址。
+- 更新安装需要 `REQUEST_INSTALL_PACKAGES`，首次安装会由系统引导到「允许安装未知应用」；APK 经 FileProvider 临时授权给系统安装器，不会暴露应用私有目录。
+- 仓库为 public，Release 可匿名读取，OTA 才能工作；改回私有会让 GitHub 与镜像源都读不到发布信息。
+
+## OTA 更新
+
+检测逻辑在 `app/src/main/java/com/cardsmanager/app/update/`：
+
+- `UpdateChecker`：读取 `releases/latest`，解析 `tag_name` 与 `.apk` 资源，按 `MAJOR*100000 + MINOR*1000 + PATCH*10` 换算 versionCode，与已安装版本比较；draft / prerelease / 无 APK 的版本会被忽略。
+- `ApkInstaller`：下载到 `cacheDir`，经 `FileProvider`（authority `{applicationId}.updates`）交给系统安装器；安装前检查未知来源权限。
+- 四个设置项：更新源、自定义地址、启动时检查、忽略某版本（`SettingsStore`）。
+
+更新源：
+
+| 源 | 说明 |
+| --- | --- |
+| GitHub 官方 | 直连 `api.github.com`，海外网络适用；未认证请求有速率限制（403 时换源） |
+| gh-proxy 加速 | `https://gh-proxy.com/<原地址>`，检测与下载都走第三方代理，国内实测可用 |
+| 自定义地址 | 自填返回 GitHub Release JSON 结构的地址 |
+
+`app/src/debug/AndroidManifest.xml` 只在 debug 构建放开明文 HTTP，用于本地清单调试；release 包不含该设置。
 
 ## 已知限制
 
 - 相机边框识别在低对比、复杂背景或非卡片场景可能退化为手动裁切；建议拍摄后检查四角。
 - OCR 结果需要人工确认，低清晰度、反光或遮挡会降低识别率。
 - 指纹、相机与桌面图标刷新依赖设备/启动器，真机与不同厂商 ROM 仍需手动验收。
+- OTA 依赖 GitHub 或第三方代理可达；接口被限流（HTTP 403）或代理失效时需要在设置里换源。
 - 大于 128 MB 的备份容器或超过 256 MB 的解压内容不会被导入，以避免异常文件和内存风险。

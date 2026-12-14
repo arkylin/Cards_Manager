@@ -579,6 +579,9 @@ fun SettingsScreen(
                 }
 
                 Spacer(Modifier.height(WalletSpacing.xl))
+                UpdateSettingsSection(settings)
+
+                Spacer(Modifier.height(WalletSpacing.xl))
                 SectionHeader("关于")
                 GroupedSurface(Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth()) {
@@ -586,7 +589,7 @@ fun SettingsScreen(
                         ListDivider(startPadding = 16)
                         SettingsValueRow("本地存储", "AES-256-GCM 加密", icon = Icons.Rounded.Shield)
                         ListDivider(startPadding = 16)
-                        SettingsValueRow("网络权限", "无（已禁用）", icon = Icons.Rounded.Lock)
+                        SettingsValueRow("网络", "仅用于版本更新", icon = Icons.Rounded.Lock)
                     }
                 }
                 Spacer(Modifier.height(WalletSpacing.xxxl))

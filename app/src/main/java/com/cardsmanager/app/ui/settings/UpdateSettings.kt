@@ -1,0 +1,362 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+package com.cardsmanager.app.ui.settings
+
+import android.content.pm.PackageInfo
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.pm.PackageInfoCompat
+import com.cardsmanager.app.settings.SettingsStore
+import com.cardsmanager.app.ui.components.ListDivider
+import com.cardsmanager.app.ui.components.SectionHeader
+import com.cardsmanager.app.ui.components.SegmentedControl
+import com.cardsmanager.app.ui.components.WalletDialog
+import com.cardsmanager.app.ui.components.WalletSwitch
+import com.cardsmanager.app.ui.components.WalletTextField
+import com.cardsmanager.app.ui.components.GroupedSurface
+import com.cardsmanager.app.ui.theme.LocalWalletColors
+import com.cardsmanager.app.ui.theme.WalletDimens
+import com.cardsmanager.app.ui.theme.WalletShapes
+import com.cardsmanager.app.ui.theme.WalletSpacing
+import com.cardsmanager.app.update.ApkInstaller
+import com.cardsmanager.app.update.UpdateChecker
+import com.cardsmanager.app.update.UpdateInfo
+import com.cardsmanager.app.update.UpdateSource
+import kotlinx.coroutines.launch
+
+/**
+ * 内置的 OTA 检测区：选择更新源、手动检查、下载并交给系统安装。
+ */
+@Composable
+fun UpdateSettingsSection(
+    settings: SettingsStore,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val colors = LocalWalletColors.current
+    val scope = rememberCoroutineScope()
+    val checker = remember { UpdateChecker() }
+    val installer = remember { ApkInstaller(context) }
+
+    var checking by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf(false) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var available by remember { mutableStateOf<UpdateInfo?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    val packageInfo: PackageInfo? = remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0)
+        }.getOrNull()
+    }
+    val currentVersionName = packageInfo?.versionName.orEmpty().ifBlank { "—" }
+    val currentVersionCode = packageInfo?.let {
+        PackageInfoCompat.getLongVersionCode(it).toInt()
+    } ?: 0
+
+    fun check() {
+        if (checking) return
+        checking = true
+        message = null
+        scope.launch {
+            runCatching {
+                checker.check(settings.updateSource, settings.customUpdateUrl, currentVersionCode)
+            }.onSuccess { info ->
+                settings.markUpdateChecked()
+                if (info == null) {
+                    message = "已是最新版本"
+                    available = null
+                } else {
+                    available = info
+                    settings.clearSkippedUpdate()
+                }
+            }.onFailure { error ->
+                message = "检测失败：${error.message ?: "网络不可用"}"
+            }
+            checking = false
+        }
+    }
+
+    fun startDownload(info: UpdateInfo) {
+        if (downloading) return
+        // 先确认安装权限，再下载几十兆的包，避免白等一场
+        if (!installer.canInstallPackages()) {
+            available = null
+            message = "请先允许本应用安装未知来源应用，然后重新检查更新"
+            installer.openInstallPermissionSettings()
+            return
+        }
+        available = null
+        downloading = true
+        progress = 0f
+        message = null
+        scope.launch {
+            runCatching {
+                val url = checker.downloadUrl(settings.updateSource, info.downloadUrl)
+                val fileName = "CardsManager-${info.versionName}.apk"
+                installer.download(url, fileName) { progress = it }
+            }.onSuccess { file ->
+                message = "正在打开安装器…"
+                if (!installer.install(file)) {
+                    message = "无法启动安装器，请手动到设置中允许安装未知来源应用"
+                }
+            }.onFailure { error ->
+                message = "下载失败：${error.message ?: "请更换更新源重试"}"
+            }
+            downloading = false
+        }
+    }
+
+    SectionHeader(
+        "更新",
+        supporting = "卡片数据始终留在本地；网络只用于检测与下载安装包。"
+    )
+    GroupedSurface(modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().padding(WalletSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(WalletSpacing.sm)
+            ) {
+                Box(
+                    Modifier.size(WalletSpacing.xxl)
+                        .background(colors.accentSoft, WalletShapes.small),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.SystemUpdate,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(WalletDimens.iconSize)
+                    )
+                }
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(WalletSpacing.xxs)
+                ) {
+                    Text(
+                        "当前版本 $currentVersionName",
+                        color = colors.textPrimary,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Text(
+                        message ?: "检测到新版本时可下载安装",
+                        color = if (message?.startsWith("检测失败") == true ||
+                            message?.startsWith("下载失败") == true
+                        ) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            colors.textSecondary
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Box(
+                    Modifier
+                        .testTag("settings_check_update")
+                        .clickable(enabled = !checking && !downloading, role = Role.Button) { check() }
+                        .padding(horizontal = WalletSpacing.sm, vertical = WalletSpacing.xs)
+                        .semantics {
+                            contentDescription = "检查更新"
+                            role = Role.Button
+                        }
+                ) {
+                    Text(
+                        when {
+                            checking -> "检测中…"
+                            downloading -> "下载中…"
+                            else -> "检查更新"
+                        },
+                        color = if (checking || downloading) colors.textTertiary else colors.accent,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+
+            if (downloading) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = WalletSpacing.md),
+                    color = colors.accent
+                )
+                Spacer(Modifier.height(WalletSpacing.xs))
+            }
+
+            ListDivider(startPadding = 16)
+
+            Column(
+                Modifier.padding(WalletSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(WalletSpacing.sm)
+            ) {
+                Text("更新源", color = colors.textSecondary, style = MaterialTheme.typography.labelMedium)
+                Text(
+                    "国内网络建议选择代理或镜像；检测失败时可以换一个源重试。",
+                    color = colors.textTertiary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                UpdateSource.entries.forEach { source ->
+                    UpdateSourceRow(
+                        source = source,
+                        selected = settings.updateSource == source,
+                        onClick = { settings.updateUpdateSource(source) },
+                        testTag = "update_source_${source.name}"
+                    )
+                }
+                if (settings.updateSource == UpdateSource.CUSTOM) {
+                    WalletTextField(
+                        label = "自定义地址",
+                        value = settings.customUpdateUrl,
+                        placeholder = "https://example.com/releases/latest.json",
+                        onValueChange = { settings.updateCustomUpdateUrl(it.trim()) }
+                    )
+                }
+            }
+
+            ListDivider(startPadding = 16)
+
+            Row(
+                Modifier.fillMaxWidth().padding(WalletSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(WalletSpacing.sm)
+            ) {
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(WalletSpacing.xxs)
+                ) {
+                    Text("启动时检查更新", color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "打开应用后静默检测一次，不会自动下载安装",
+                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                WalletSwitch(
+                    checked = settings.autoCheckUpdate,
+                    onCheckedChange = settings::updateAutoCheckUpdate,
+                    contentDescription = "启动时检查更新",
+                    modifier = Modifier.testTag("settings_auto_update")
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(WalletSpacing.xs))
+    Text(
+        "第三方代理仅转发 GitHub 的发布信息与安装包，不接触本机卡片数据。",
+        color = colors.textTertiary,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(horizontal = WalletSpacing.xxs)
+    )
+
+    val info = available
+    if (info != null) {
+        WalletDialog(
+            title = "发现新版本 ${info.versionName}",
+            message = if (info.sizeLabel.isBlank()) {
+                info.notes.ifBlank { "是否下载并安装？" }
+            } else {
+                "${info.sizeLabel}  ·  ${info.notes.ifBlank { "是否下载并安装？" }}"
+            },
+            confirmText = "下载并安装",
+            confirmEnabled = !downloading,
+            onConfirm = { startDownload(info) },
+            onDismiss = {
+                if (!downloading) {
+                    settings.skipUpdateVersion(info.versionCode)
+                    available = null
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun UpdateSourceRow(
+    source: UpdateSource,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val colors = LocalWalletColors.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .testTag(testTag)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .semantics {
+                contentDescription = source.label
+                role = Role.RadioButton
+            }
+            .padding(vertical = WalletSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(WalletSpacing.sm)
+    ) {
+        Box(
+            Modifier
+                .size(22.dp)
+                .background(
+                    if (selected) colors.accent else colors.surfaceHigh,
+                    CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (selected) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = colors.onAccent,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                source.label,
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                source.summary,
+                color = colors.textTertiary,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}

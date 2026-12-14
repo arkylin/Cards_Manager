@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.cardsmanager.app.update.UpdateSource
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
@@ -50,6 +51,24 @@ class SettingsStore(context: Context) {
     )
         private set
 
+    var updateSource by mutableStateOf(
+        UpdateSource.fromName(prefs.getString(KEY_UPDATE_SOURCE, null))
+    )
+        private set
+
+    var customUpdateUrl by mutableStateOf(prefs.getString(KEY_CUSTOM_UPDATE_URL, "").orEmpty())
+        private set
+
+    var autoCheckUpdate by mutableStateOf(prefs.getBoolean(KEY_AUTO_CHECK_UPDATE, true))
+        private set
+
+    var lastUpdateCheckAt by mutableStateOf(prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L))
+        private set
+
+    /** 用户选择「忽略此版本」后不再提示同一个版本。 */
+    var skippedUpdateVersion by mutableStateOf(prefs.getInt(KEY_SKIPPED_UPDATE_VERSION, 0))
+        private set
+
     fun updateThemeMode(mode: ThemeMode) {
         themeMode = mode
         prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
@@ -70,11 +89,46 @@ class SettingsStore(context: Context) {
         prefs.edit().putInt(KEY_LOCK_TIMEOUT, timeout.seconds).apply()
     }
 
+    fun updateUpdateSource(source: UpdateSource) {
+        updateSource = source
+        prefs.edit().putString(KEY_UPDATE_SOURCE, source.name).apply()
+    }
+
+    fun updateCustomUpdateUrl(url: String) {
+        customUpdateUrl = url
+        prefs.edit().putString(KEY_CUSTOM_UPDATE_URL, url).apply()
+    }
+
+    fun updateAutoCheckUpdate(enabled: Boolean) {
+        autoCheckUpdate = enabled
+        prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATE, enabled).apply()
+    }
+
+    fun markUpdateChecked(at: Long = System.currentTimeMillis()) {
+        lastUpdateCheckAt = at
+        prefs.edit().putLong(KEY_LAST_UPDATE_CHECK, at).apply()
+    }
+
+    fun skipUpdateVersion(versionCode: Int) {
+        skippedUpdateVersion = versionCode
+        prefs.edit().putInt(KEY_SKIPPED_UPDATE_VERSION, versionCode).apply()
+    }
+
+    fun clearSkippedUpdate() {
+        skippedUpdateVersion = 0
+        prefs.edit().remove(KEY_SKIPPED_UPDATE_VERSION).apply()
+    }
+
     companion object {
         private const val PREFS = "wallet_settings"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_THEME_STYLE = "theme_style"
         private const val KEY_STACK_CARDS = "stack_cards"
         private const val KEY_LOCK_TIMEOUT = "lock_timeout_seconds"
+        private const val KEY_UPDATE_SOURCE = "update_source"
+        private const val KEY_CUSTOM_UPDATE_URL = "custom_update_url"
+        private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
+        private const val KEY_LAST_UPDATE_CHECK = "last_update_check_at"
+        private const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version"
     }
 }

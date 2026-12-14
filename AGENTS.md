@@ -21,13 +21,14 @@
   4. `adb pull` 回本地后按 md5 去重找过渡帧；
   5. **测完必须把 `animator_duration_scale` 改回 1**。
 - UI 自动化用 `adb shell uiautomator dump` + `input tap/swipe/text`。`input text` 不支持中文，测试数据用英文名。
+- OTA 更新可以本地闭环验证：在宿主机 `python -m http.server 8765` 提供一份 GitHub Release JSON（`tag_name` 写高版本、`assets[].browser_download_url` 指向同目录的 apk），App 里选「自定义地址」填 `http://10.0.2.2:8765/version.json`。明文 HTTP 只在 `app/src/debug/AndroidManifest.xml` 放开，所以要用 debug 包测；验完记得停掉服务、清掉临时清单。
 
 ## 发布
 
 - 测试通过后**直接发布**，不必等确认：提交 → 打 `vMAJOR.MINOR.PATCH` 标签 → 推送标签，由 `.github/workflows/release.yml` 构建签名 APK 并创建 GitHub Release。
 - `versionCode = MAJOR*100000 + MINOR*1000 + PATCH*10`，MINOR/PATCH 只能 0–99。
 - **Release 只保留最近 3 个**：`.github/workflows/release-expiry.yml` 每天清理，`release.yml` 发布后也会立刻清一次。只删 Release 和附件，不动 git tag。
-- 仓库为私有，签名材料在 `.release/release.jks` + `keystore.properties`（不提交）。
+- 仓库为 **public**（OTA 需要匿名读取 Release）；签名材料在 `.release/release.jks` + `keystore.properties`，永远不提交。
 
 ## 代码约定
 
