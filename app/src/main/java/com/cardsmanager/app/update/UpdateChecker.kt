@@ -45,6 +45,15 @@ class UpdateChecker(private val repo: String = DEFAULT_REPO) {
     }
 
     /**
+     * 发布页地址：OTA 拿不到最新版本时可以一键去浏览器手动下载。
+     * gh-proxy 源下同样加上代理前缀，国内网络才打得开。
+     */
+    fun releasePageUrl(source: UpdateSource): String {
+        val page = "https://github.com/$repo/releases/latest"
+        return if (source == UpdateSource.GH_PROXY) "$GH_PROXY_PREFIX$page" else page
+    }
+
+    /**
      * 返回 null 表示已是最新版本；抛异常表示检测失败（网络或数据格式问题）。
      */
     suspend fun check(

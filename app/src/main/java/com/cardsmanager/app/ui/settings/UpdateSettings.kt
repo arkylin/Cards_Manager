@@ -1,7 +1,9 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.cardsmanager.app.ui.settings
 
+import android.content.Intent
 import android.content.pm.PackageInfo
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -105,7 +109,7 @@ fun UpdateSettingsSection(
                     settings.clearSkippedUpdate()
                 }
             }.onFailure { error ->
-                message = "检测失败：${error.message ?: "网络不可用"}"
+                message = "检测失败：${error.message ?: "网络不可用"}；可打开发布页手动下载"
             }
             checking = false
         }
@@ -139,6 +143,18 @@ fun UpdateSettingsSection(
                 message = "下载失败：${error.message ?: "请更换更新源重试"}"
             }
             downloading = false
+        }
+    }
+
+    fun openReleasePage() {
+        val url = checker.releasePageUrl(settings.updateSource)
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure {
+            message = "没有可用的浏览器，可手动访问 $url"
         }
     }
 
@@ -215,6 +231,53 @@ fun UpdateSettingsSection(
                     color = colors.accent
                 )
                 Spacer(Modifier.height(WalletSpacing.xs))
+            }
+
+            ListDivider(startPadding = 16)
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_open_release")
+                    .clickable(role = Role.Button) { openReleasePage() }
+                    .semantics { contentDescription = "打开发布页" }
+                    .padding(WalletSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(WalletSpacing.sm)
+            ) {
+                Box(
+                    Modifier.size(WalletSpacing.xxl)
+                        .background(colors.fieldFill, WalletShapes.small),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.OpenInNew,
+                        contentDescription = null,
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(WalletDimens.iconSize)
+                    )
+                }
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(WalletSpacing.xxs)
+                ) {
+                    Text(
+                        "打开发布页",
+                        color = colors.textPrimary,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Text(
+                        "OTA 取不到最新版本时，去浏览器手动下载 APK",
+                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = colors.textTertiary,
+                    modifier = Modifier.size(WalletDimens.iconSize)
+                )
             }
 
             ListDivider(startPadding = 16)

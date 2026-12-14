@@ -90,6 +90,7 @@ fun WalletCardFace(
     stackLabel: String? = null,
     collapseOnTap: Boolean = true,
     showPhoto: Boolean = true,
+    dragHandle: Modifier = Modifier,
     modifier: Modifier = Modifier
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -233,8 +234,8 @@ fun WalletCardFace(
                 indication = null,
                 role = Role.Button,
                 onClickLabel = when {
-                    !expanded -> "展开卡片"
-                    collapseOnTap -> "合上卡片"
+                    !expanded -> "置顶这张卡片"
+                    collapseOnTap -> "收起这张卡片"
                     hasMedia -> "查看大图"
                     else -> "卡片"
                 },
@@ -257,12 +258,14 @@ fun WalletCardFace(
                     }
                 }
             )
+            // 堆叠时未置顶的卡片靠长按拖动排序，这里挂在点击层内侧，手势优先于长按看大图
+            .then(dragHandle)
             .testTag("wallet_card_${card.id}")
             .semantics(mergeDescendants = true) {
                 contentDescription = when {
-                    !expanded -> "卡片 ${card.name}，轻点展开"
+                    !expanded -> "卡片 ${card.name}，轻点置顶，长按拖动排序"
                     collapseOnTap ->
-                        "卡片 ${card.name}，左右滑动切换正反面，轻点合上，长按查看大图"
+                        "卡片 ${card.name}，左右滑动切换正反面，轻点收起，长按查看大图"
                     else -> "卡片 ${card.name}，左右滑动切换正反面，轻点查看大图"
                 }
                 stateDescription = if (backVisible) "背面" else "正面"

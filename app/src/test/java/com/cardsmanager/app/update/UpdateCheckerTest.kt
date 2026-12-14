@@ -122,6 +122,23 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun releasePageFollowsSource() {
+        // OTA 取不到版本时用这个地址去浏览器手动下载
+        assertEquals(
+            "https://github.com/arkylin/Cards_Manager/releases/latest",
+            checker.releasePageUrl(UpdateSource.GITHUB)
+        )
+        assertEquals(
+            "https://gh-proxy.com/https://github.com/arkylin/Cards_Manager/releases/latest",
+            checker.releasePageUrl(UpdateSource.GH_PROXY)
+        )
+        assertEquals(
+            "https://github.com/arkylin/Cards_Manager/releases/latest",
+            checker.releasePageUrl(UpdateSource.CUSTOM)
+        )
+    }
+
+    @Test
     fun updateSourceDefaultsToGhProxy() {
         // 首次安装没有存过偏好，默认必须走国内能直连的 gh-proxy
         assertEquals(UpdateSource.GH_PROXY, UpdateSource.fromName(null))
