@@ -1,5 +1,10 @@
 package com.cardsmanager.app.ui.components
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -7,13 +12,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -24,12 +30,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -41,11 +49,18 @@ import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletDimens
 import com.cardsmanager.app.ui.theme.WalletSpacing
+import com.cardsmanager.app.ui.theme.rememberReduceMotion
 import java.io.File
 import kotlin.math.abs
 
-/** 堆叠时下面一张卡压住上面一张的高度：每张卡画完整卡面，只重叠边缘。 */
+/** 未置顶的卡片露出的真实卡面高度：只剩上方一条切片，整堆才不会长过一屏。 */
+private val CollapsedReveal = 100.dp
+
+/** 下一张卡压住上一张的高度，制造层叠感。 */
 private val StackOverlap = 16.dp
+
+/** 折叠项在列里占的高度 = 露出的切片 + 被下一张压住的部分。 */
+private val CollapsedItemHeight = CollapsedReveal + StackOverlap
 
 @Composable
 fun AccordionCardPack(
@@ -59,6 +74,7 @@ fun AccordionCardPack(
     showPhoto: Boolean = true,
     onMove: (Int, Int) -> Unit = { _, _ -> }
 ) {
+    val reduceMotion = rememberReduceMotion()
     val haptics = LocalHapticFeedback.current
     // 没有展开的卡片就是全部合上，不再默认选中第一张
     val selectedId = cards.firstOrNull { it.id == expandedCardId }?.id
@@ -71,25 +87,20 @@ fun AccordionCardPack(
         onExpandedChange(id)
     }
 
-    fun toggle(id: String) {
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        onExpandedChange(if (selectedId == id) null else id)
-    }
-
     // 拖动期间不改动列表，松手时按最近的中心点决定落位，避免布局跳动
-    fun finishDrag(id: String) {
+    fun finishDrag(id: String, peekPx: Float) {
         val anchor = itemBounds[id]
         val fromIndex = cards.indexOfFirst { it.id == id }
         val offset = dragOffset
         draggingId = null
         dragOffset = 0f
         if (anchor == null || fromIndex < 0) return
-        val targetCenter = anchor.first + anchor.second / 2f + offset
+        val targetCenter = visibleCenter(anchor, peekPx) + offset
         var target = fromIndex
         var best = Float.MAX_VALUE
         cards.forEachIndexed { index, other ->
             val bounds = itemBounds[other.id] ?: return@forEachIndexed
-            val distance = abs(bounds.first + bounds.second / 2f - targetCenter)
+            val distance = abs(visibleCenter(bounds, peekPx) - targetCenter)
             if (distance < best) {
                 best = distance
                 target = index
@@ -100,9 +111,9 @@ fun AccordionCardPack(
 
     BoxWithConstraints(modifier) {
         val cardHeight = maxWidth / WalletDimens.cardAspectRatio
+        val peekPx = with(LocalDensity.current) { CollapsedReveal.toPx() }
         Column(
             Modifier.fillMaxWidth().testTag("card_stack"),
-            // 堆叠就是卡片的堆叠：每张都是完整卡面，下一张只压住上一张的边缘
             verticalArrangement = if (stacked) {
                 Arrangement.spacedBy(-StackOverlap)
             } else {
@@ -113,17 +124,32 @@ fun AccordionCardPack(
                 key(card.id) {
                     val expanded = if (stacked) card.id == selectedId else true
                     val dragging = draggingId == card.id
+                    // 最后一张下面没有卡压着，少算一层重叠高度，露出高度才和别的切片一致
+                    val collapsed = if (index == cards.lastIndex) CollapsedReveal else CollapsedItemHeight
+                    val stackHeight by animateDpAsState(
+                        targetValue = if (stacked && !expanded) collapsed else cardHeight,
+                        animationSpec = if (reduceMotion) {
+                            snap()
+                        } else {
+                            spring(dampingRatio = 0.86f, stiffness = 360f)
+                        },
+                        label = "card-viewport"
+                    )
                     val stackIndex = when {
                         !stacked -> 0f
                         dragging -> cards.size + 2f
                         expanded -> cards.size + 1f
                         else -> (index + 1).toFloat()
                     }
+                    // 高度还没撑满时保持裁剪：只露出上方一条卡面，随高度长高一点点显出来；
+                    // 撑满后放开裁剪，让 3D 翻转的透视投影和阴影能画到自身矩形之外。
+                    val settled = !stacked || stackHeight >= cardHeight - 0.5.dp
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .requiredHeight(cardHeight)
+                            .height(stackHeight)
                             .zIndex(stackIndex)
+                            .then(if (settled) Modifier else Modifier.clipToBounds())
                             .onGloballyPositioned { coordinates ->
                                 itemBounds[card.id] = coordinates.positionInParent().y to
                                     coordinates.size.height.toFloat()
@@ -149,7 +175,7 @@ fun AccordionCardPack(
                             cardHeight = cardHeight,
                             collapseOnTap = stacked,
                             showPhoto = showPhoto,
-                            // 照片卡没有文字层，堆叠时补一个名称标签，方便认出是哪张
+                            // 照片卡没有文字层，折叠切片补一个名称标签，方便认出是哪张
                             stackLabel = if (stacked && card.frontImage != null) card.name else null,
                             dragHandle = if (stacked && !expanded) {
                                 Modifier.pointerInput(card.id) {
@@ -165,7 +191,7 @@ fun AccordionCardPack(
                                             change.consume()
                                             dragOffset += amount.y
                                         },
-                                        onDragEnd = { finishDrag(card.id) },
+                                        onDragEnd = { finishDrag(card.id, peekPx) },
                                         onDragCancel = {
                                             draggingId = null
                                             dragOffset = 0f
@@ -175,7 +201,11 @@ fun AccordionCardPack(
                             } else {
                                 Modifier
                             },
-                            modifier = Modifier.fillMaxWidth().requiredHeight(cardHeight)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                // 顶部锚定：切片始终显示卡面上方，展开时向下长高
+                                .wrapContentHeight(Alignment.Top, unbounded = true)
+                                .requiredHeight(cardHeight)
                         )
                         if (stacked && expanded && cards.size > 1) {
                             NextCardHandle(
@@ -185,11 +215,19 @@ fun AccordionCardPack(
                             )
                         }
                     }
+                    // 置顶卡下面留出空隙，别让后面那张盖住它的下边缘
+                    if (stacked && expanded && index < cards.lastIndex) {
+                        Spacer(Modifier.height(StackOverlap * 2))
+                    }
                 }
             }
         }
     }
 }
+
+/** 折叠项只露上方一条切片，落位按「看得见的那部分」的中心算，别用被裁掉的高度的中心。 */
+private fun visibleCenter(bounds: Pair<Float, Float>, peekPx: Float): Float =
+    bounds.first + minOf(bounds.second, peekPx) / 2f
 
 @Composable
 private fun NextCardHandle(
