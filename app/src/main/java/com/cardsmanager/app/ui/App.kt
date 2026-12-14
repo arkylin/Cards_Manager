@@ -681,6 +681,7 @@ private fun WalletSession(
                         },
                         stacked = settings.stackCards,
                         showCardPhoto = settings.cardFaceMode == CardFaceMode.PHOTO,
+                        cardSliceHeight = settings.cardSliceHeight.value.dp,
                         availableUpdateVersion = availableUpdate?.versionName,
                         onUpdateClick = {
                             availableUpdate = null

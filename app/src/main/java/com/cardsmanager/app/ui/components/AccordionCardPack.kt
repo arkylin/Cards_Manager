@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.cardsmanager.app.model.CardRecord
@@ -53,14 +54,11 @@ import com.cardsmanager.app.ui.theme.rememberReduceMotion
 import java.io.File
 import kotlin.math.abs
 
-/** 未置顶的卡片露出的真实卡面高度：只剩上方一条切片，整堆才不会长过一屏。 */
-private val CollapsedReveal = 100.dp
+/** 未置顶的卡片默认露出的真实卡面高度，用户可在设置里改成 80 / 120dp。 */
+val DefaultSliceHeight = 100.dp
 
 /** 下一张卡压住上一张的高度，制造层叠感。 */
 private val StackOverlap = 16.dp
-
-/** 折叠项在列里占的高度 = 露出的切片 + 被下一张压住的部分。 */
-private val CollapsedItemHeight = CollapsedReveal + StackOverlap
 
 @Composable
 fun AccordionCardPack(
@@ -72,6 +70,7 @@ fun AccordionCardPack(
     modifier: Modifier = Modifier,
     stacked: Boolean = true,
     showPhoto: Boolean = true,
+    sliceHeight: Dp = DefaultSliceHeight,
     onMove: (Int, Int) -> Unit = { _, _ -> }
 ) {
     val reduceMotion = rememberReduceMotion()
@@ -111,7 +110,9 @@ fun AccordionCardPack(
 
     BoxWithConstraints(modifier) {
         val cardHeight = maxWidth / WalletDimens.cardAspectRatio
-        val peekPx = with(LocalDensity.current) { CollapsedReveal.toPx() }
+        val peekPx = with(LocalDensity.current) { sliceHeight.toPx() }
+        // 折叠项在列里占的高度 = 露出的切片 + 被下一张压住的部分
+        val collapsedHeight = sliceHeight + StackOverlap
         Column(
             Modifier.fillMaxWidth().testTag("card_stack"),
             verticalArrangement = if (stacked) {
@@ -125,7 +126,7 @@ fun AccordionCardPack(
                     val expanded = if (stacked) card.id == selectedId else true
                     val dragging = draggingId == card.id
                     // 最后一张下面没有卡压着，少算一层重叠高度，露出高度才和别的切片一致
-                    val collapsed = if (index == cards.lastIndex) CollapsedReveal else CollapsedItemHeight
+                    val collapsed = if (index == cards.lastIndex) sliceHeight else collapsedHeight
                     val stackHeight by animateDpAsState(
                         targetValue = if (stacked && !expanded) collapsed else cardHeight,
                         animationSpec = if (reduceMotion) {

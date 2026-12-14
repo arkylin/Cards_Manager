@@ -43,10 +43,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.model.CardTheme
 import com.cardsmanager.app.ui.components.AccordionCardPack
+import com.cardsmanager.app.ui.components.DefaultSliceHeight
 import com.cardsmanager.app.ui.components.PrimaryActionButton
 import com.cardsmanager.app.ui.components.WalletBackdrop
 import com.cardsmanager.app.ui.components.WalletIconButton
@@ -70,6 +72,7 @@ fun HomeScreen(
     onMove: (Int, Int) -> Unit = { _, _ -> },
     stacked: Boolean = true,
     showCardPhoto: Boolean = true,
+    cardSliceHeight: Dp = DefaultSliceHeight,
     availableUpdateVersion: String? = null,
     onUpdateClick: () -> Unit = {}
 ) {
@@ -133,7 +136,8 @@ fun HomeScreen(
                         onEdit = onEdit,
                         onMove = onMove,
                         stacked = stacked,
-                        showPhoto = showCardPhoto
+                        showPhoto = showCardPhoto,
+                        sliceHeight = cardSliceHeight
                     )
                 }
             }

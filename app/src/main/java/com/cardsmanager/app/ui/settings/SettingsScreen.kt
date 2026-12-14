@@ -82,6 +82,7 @@ import com.cardsmanager.app.security.AppLockGate
 import com.cardsmanager.app.security.CryptoManager
 import com.cardsmanager.app.security.LockType
 import com.cardsmanager.app.settings.CardFaceMode
+import com.cardsmanager.app.settings.CardSliceHeight
 import com.cardsmanager.app.settings.LockTimeout
 import com.cardsmanager.app.settings.SettingsStore
 import com.cardsmanager.app.settings.ThemeMode
@@ -438,6 +439,26 @@ fun SettingsScreen(
                                 onCheckedChange = settings::updateStackCards,
                                 contentDescription = "卡片堆叠",
                                 modifier = Modifier.testTag("settings_stack_cards")
+                            )
+                        }
+                        ListDivider(startPadding = 0)
+                        Column(verticalArrangement = Arrangement.spacedBy(WalletSpacing.xs)) {
+                            Text(
+                                "切片高度",
+                                color = if (settings.stackCards) colors.textPrimary else colors.textTertiary,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                "未置顶的卡露出的卡面高度；卡片多时调小一些",
+                                color = colors.textSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            SegmentedControl(
+                                options = CardSliceHeight.entries.map { it to it.label },
+                                selected = settings.cardSliceHeight,
+                                onSelect = settings::updateCardSliceHeight,
+                                enabled = settings.stackCards,
+                                modifier = Modifier.testTag("settings_slice_height")
                             )
                         }
                     }
