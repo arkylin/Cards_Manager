@@ -499,8 +499,11 @@ private fun CardBackImage(card: CardRecord, imageFile: (String?) -> File?) {
     } else {
         palette.onCardSecondary
     }
-    val image = rememberCardImage(imageFile(card.backImage), 1600, card.backCrop)
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(backGradient))) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.linearGradient(backGradient))) {
+        // 与正面一致：按卡片实际显示宽度解码，不固定 1600 超采样
+        val decodeEdge = with(LocalDensity.current) { maxWidth.toPx() }
+            .toInt().coerceIn(480, 1600)
+        val image = rememberCardImage(imageFile(card.backImage), decodeEdge, card.backCrop)
         if (image != null) {
             Image(
                 bitmap = image,

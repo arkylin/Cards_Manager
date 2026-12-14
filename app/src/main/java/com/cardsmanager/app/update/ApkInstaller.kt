@@ -23,6 +23,8 @@ class ApkInstaller(private val context: Context) {
     ): File = withContext(Dispatchers.IO) {
         val target = File(context.cacheDir, fileName)
         if (target.exists()) target.delete()
+        // 旧版本的安装包会一直留在 cache 里，每次更新 57MB，下载前顺手清掉
+        pruneOtherApks(keep = target)
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15_000
@@ -82,11 +84,19 @@ class ApkInstaller(private val context: Context) {
         return runCatching { context.startActivity(intent) }.isSuccess
     }
 
-    fun cleanUp(fileName: String) {
-        runCatching { File(context.cacheDir, fileName).delete() }
+    private fun pruneOtherApks(keep: File) {
+        val dir = context.cacheDir ?: return
+        dir.listFiles()
+            ?.filter {
+                it.isFile && it != keep &&
+                    it.name.startsWith(APK_PREFIX) && it.name.endsWith(".apk")
+            }
+            ?.forEach { runCatching { it.delete() } }
     }
 
     companion object {
+        private const val APK_PREFIX = "CardsManager-"
+
         /**
          * 校验下载结果。第三方加速代理偶尔会提前断开，contentLength 写了 57MB
          * 却只给 51MB；这种包交给安装器只会报解析失败。

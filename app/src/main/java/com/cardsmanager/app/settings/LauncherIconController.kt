@@ -83,14 +83,6 @@ object LauncherIconController {
         return switched
     }
 
-    fun reconcile(context: Context, desired: LauncherIcon): Boolean {
-        if (stored(context) != desired) {
-            prefs(context).edit().putString(KEY_ICON, desired.name).commit()
-        }
-        return isSettled(context, desired) ||
-            switchComponents(context, launcherSwitchPlan(desired))
-    }
-
     private fun isSettled(context: Context, desired: LauncherIcon): Boolean {
         val packageManager = context.packageManager
         return launcherSwitchPlan(desired).all { entry ->
