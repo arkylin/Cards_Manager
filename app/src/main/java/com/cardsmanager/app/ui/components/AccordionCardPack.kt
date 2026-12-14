@@ -60,6 +60,9 @@ val DefaultSliceHeight = 100.dp
 /** 下一张卡压住上一张的高度，制造层叠感。 */
 private val StackOverlap = 16.dp
 
+/** 拖动中的卡片层级：必须高于列表里所有卡片（含置顶那张）。 */
+private const val DragZIndex = 1000f
+
 @Composable
 fun AccordionCardPack(
     cards: List<CardRecord>,
@@ -138,7 +141,8 @@ fun AccordionCardPack(
                     )
                     val stackIndex = when {
                         !stacked -> 0f
-                        dragging -> cards.size + 2f
+                        // 拖动中的卡必须画在所有卡最上面，给一个远高于列表长度的值
+                        dragging -> DragZIndex
                         expanded -> cards.size + 1f
                         else -> (index + 1).toFloat()
                     }
@@ -150,17 +154,19 @@ fun AccordionCardPack(
                             .fillMaxWidth()
                             .height(stackHeight)
                             .zIndex(stackIndex)
-                            .then(if (settled) Modifier else Modifier.clipToBounds())
-                            .onGloballyPositioned { coordinates ->
-                                itemBounds[card.id] = coordinates.positionInParent().y to
-                                    coordinates.size.height.toFloat()
-                            }
                             // 常驻的图形层：拖动时只改数值，避免链结构变化打断进行中的手势
                             .graphicsLayer {
                                 translationY = if (dragging) dragOffset else 0f
                                 val lift = if (dragging) 1.02f else 1f
                                 scaleX = lift
                                 scaleY = lift
+                            }
+                            // 裁剪必须在位移内侧：挂在位移外面时卡片会被自己的切片框剪掉，
+                            // 拖出去就只剩一条边，看起来像被下面的卡盖住了
+                            .then(if (settled) Modifier else Modifier.clipToBounds())
+                            .onGloballyPositioned { coordinates ->
+                                itemBounds[card.id] = coordinates.positionInParent().y to
+                                    coordinates.size.height.toFloat()
                             }
                     ) {
                         WalletCardFace(
