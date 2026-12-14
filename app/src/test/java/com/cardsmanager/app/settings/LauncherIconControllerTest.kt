@@ -41,4 +41,23 @@ class LauncherIconControllerTest {
         val aliases = LauncherIcon.entries.map { it.alias }
         assertEquals(aliases.size, aliases.toSet().size)
     }
+
+    @Test
+    fun manifestDefaultsMatchTheAliasDeclarations() {
+        // 只有经典 alias 在 manifest 里默认启用，另外两个默认关闭
+        assertTrue(LauncherIcon.CLASSIC.enabledByDefault)
+        assertFalse(LauncherIcon.MINIMAL.enabledByDefault)
+        assertFalse(LauncherIcon.WARM.enabledByDefault)
+    }
+
+    @Test
+    fun planCarriesManifestDefaultsSoDefaultStateCanBeTrusted() {
+        LauncherIcon.entries.forEach { desired ->
+            val plan = launcherSwitchPlan(desired)
+            plan.forEach { entry ->
+                val icon = LauncherIcon.entries.first { it.alias == entry.alias }
+                assertEquals(icon.enabledByDefault, entry.enabledByDefault)
+            }
+        }
+    }
 }

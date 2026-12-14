@@ -414,9 +414,14 @@ private fun CardFront(
     showPhoto: Boolean
 ) {
     val palette = card.theme.palette()
-    Box(Modifier.fillMaxSize()) {
-        CardBackground(card, imageFile, showPhoto)
-        if (card.frontImage == null) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // 照片按卡片实际宽度解码：切片只露一条，但横向仍要满宽才清晰，
+        // 按 1600 超采样会让每张卡多占几 MB 内存
+        val decodeEdge = with(LocalDensity.current) { maxWidth.toPx() }
+            .toInt().coerceIn(480, 1600)
+        CardBackground(card, imageFile, showPhoto, maxEdge = decodeEdge)
+        // 选「只显示配色」时照片卡也必须走文字层，否则只剩一块没有名称和卡号的渐变
+        if (card.frontImage == null || !showPhoto) {
             Icon(
                 imageVector = card.category.icon,
                 contentDescription = null,

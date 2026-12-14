@@ -83,6 +83,9 @@ fun AccordionCardPack(
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val itemBounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
+    // 拖动时被拖的卡会撑成整卡，列表位置随之变化；落位必须按拖动开始那一刻的
+    // 位置算，否则会拿被撑开的坐标去比较，落点整体偏移
+    var frozenBounds by remember { mutableStateOf<Map<String, Pair<Float, Float>>?>(null) }
 
     fun select(id: String) {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -91,18 +94,22 @@ fun AccordionCardPack(
 
     // 拖动期间不改动列表，松手时按最近的中心点决定落位，避免布局跳动
     fun finishDrag(id: String, peekPx: Float) {
-        val anchor = itemBounds[id]
+        val snapshot = frozenBounds ?: itemBounds
+        val anchor = snapshot[id] ?: itemBounds[id]
         val fromIndex = cards.indexOfFirst { it.id == id }
         val offset = dragOffset
         draggingId = null
         dragOffset = 0f
+        frozenBounds = null
         if (anchor == null || fromIndex < 0) return
-        val targetCenter = visibleCenter(anchor, peekPx) + offset
+        // 被拖的卡已经撑成整卡，用整高中心才符合手指所在的位置
+        val targetCenter = visibleCenter(anchor, peekPx, expanded = false) + offset
         var target = fromIndex
         var best = Float.MAX_VALUE
         cards.forEachIndexed { index, other ->
-            val bounds = itemBounds[other.id] ?: return@forEachIndexed
-            val distance = abs(visibleCenter(bounds, peekPx) - targetCenter)
+            val bounds = snapshot[other.id] ?: itemBounds[other.id] ?: return@forEachIndexed
+            val center = visibleCenter(bounds, peekPx, expanded = other.id == selectedId)
+            val distance = abs(center - targetCenter)
             if (distance < best) {
                 best = distance
                 target = index
@@ -146,13 +153,15 @@ fun AccordionCardPack(
                         expanded -> cards.size + 1f
                         else -> (index + 1).toFloat()
                     }
+                    // 拖动中把卡片撑成整卡，手指拿起来的是完整卡片而不是一条切片
+                    val visibleHeight = if (dragging) cardHeight else stackHeight
                     // 高度还没撑满时保持裁剪：只露出上方一条卡面，随高度长高一点点显出来；
                     // 撑满后放开裁剪，让 3D 翻转的透视投影和阴影能画到自身矩形之外。
-                    val settled = !stacked || stackHeight >= cardHeight - 0.5.dp
+                    val settled = dragging || !stacked || stackHeight >= cardHeight - 0.5.dp
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(stackHeight)
+                            .height(visibleHeight)
                             .zIndex(stackIndex)
                             // 常驻的图形层：拖动时只改数值，避免链结构变化打断进行中的手势
                             .graphicsLayer {
@@ -182,13 +191,19 @@ fun AccordionCardPack(
                             cardHeight = cardHeight,
                             collapseOnTap = stacked,
                             showPhoto = showPhoto,
-                            // 照片卡没有文字层，折叠切片补一个名称标签，方便认出是哪张
-                            stackLabel = if (stacked && card.frontImage != null) card.name else null,
+                            // 照片卡没有文字层，折叠切片补一个名称标签，方便认出是哪张；
+                            // 配色模式下文字层已经显示名称，不再叠一层白标签
+                            stackLabel = if (stacked && showPhoto && card.frontImage != null) {
+                                card.name
+                            } else {
+                                null
+                            },
                             dragHandle = if (stacked && !expanded) {
                                 Modifier.pointerInput(card.id) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
                                             draggingId = card.id
+                                            frozenBounds = itemBounds.toMap()
                                             dragOffset = 0f
                                             haptics.performHapticFeedback(
                                                 HapticFeedbackType.LongPress
@@ -201,6 +216,7 @@ fun AccordionCardPack(
                                         onDragEnd = { finishDrag(card.id, peekPx) },
                                         onDragCancel = {
                                             draggingId = null
+                                            frozenBounds = null
                                             dragOffset = 0f
                                         }
                                     )
@@ -233,8 +249,8 @@ fun AccordionCardPack(
 }
 
 /** 折叠项只露上方一条切片，落位按「看得见的那部分」的中心算，别用被裁掉的高度的中心。 */
-private fun visibleCenter(bounds: Pair<Float, Float>, peekPx: Float): Float =
-    bounds.first + minOf(bounds.second, peekPx) / 2f
+private fun visibleCenter(bounds: Pair<Float, Float>, peekPx: Float, expanded: Boolean): Float =
+    bounds.first + (if (expanded) bounds.second else minOf(bounds.second, peekPx)) / 2f
 
 @Composable
 private fun NextCardHandle(

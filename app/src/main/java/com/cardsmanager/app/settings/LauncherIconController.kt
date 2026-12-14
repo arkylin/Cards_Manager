@@ -8,10 +8,10 @@ import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import com.cardsmanager.app.R
 
-enum class LauncherIcon(val alias: String) {
-    CLASSIC("ClassicLauncher"),
-    MINIMAL("MinimalLauncher"),
-    WARM("WarmLauncher");
+enum class LauncherIcon(val alias: String, val enabledByDefault: Boolean) {
+    CLASSIC("ClassicLauncher", true),
+    MINIMAL("MinimalLauncher", false),
+    WARM("WarmLauncher", false);
 
     companion object {
         fun fromStored(value: String?): LauncherIcon =
@@ -43,13 +43,18 @@ fun ThemeStyle.toLauncherIcon(): LauncherIcon = when (this) {
     ThemeStyle.WARM -> LauncherIcon.WARM
 }
 
-internal data class AliasSwitch(val alias: String, val enabled: Boolean)
+internal data class AliasSwitch(
+    val alias: String,
+    val enabled: Boolean,
+    /** manifest 里声明的默认状态，组件没被显式改过时以它为准 */
+    val enabledByDefault: Boolean
+)
 
 internal fun launcherSwitchPlan(desired: LauncherIcon): List<AliasSwitch> =
-    listOf(AliasSwitch(desired.alias, true)) +
+    listOf(AliasSwitch(desired.alias, true, desired.enabledByDefault)) +
         LauncherIcon.entries
             .filter { it != desired }
-            .map { AliasSwitch(it.alias, false) }
+            .map { AliasSwitch(it.alias, false, it.enabledByDefault) }
 
 object LauncherIconController {
     private const val PREFS = "wallet_launcher"
@@ -66,8 +71,6 @@ object LauncherIconController {
         if (committed) pending = icon
         return committed
     }
-
-    fun defer(context: Context, icon: LauncherIcon): Boolean = apply(context, icon)
 
     fun flushPending(context: Context): Boolean {
         val desired = pending ?: stored(context)
@@ -91,8 +94,16 @@ object LauncherIconController {
     private fun isSettled(context: Context, desired: LauncherIcon): Boolean {
         val packageManager = context.packageManager
         return launcherSwitchPlan(desired).all { entry ->
-            packageManager.getComponentEnabledSetting(component(context, entry.alias)) ==
-                enabledState(entry.enabled)
+            val current =
+                packageManager.getComponentEnabledSetting(component(context, entry.alias))
+            // 从没切换过时组件处于 DEFAULT，此时状态完全由 manifest 决定；
+            // 若把它当作“未满足”就会每次退出应用都重写一遍组件状态
+            val effective = if (current == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) {
+                entry.enabledByDefault
+            } else {
+                current == enabledState(entry.enabled)
+            }
+            effective == entry.enabled
         }
     }
 

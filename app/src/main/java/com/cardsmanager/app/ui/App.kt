@@ -126,7 +126,7 @@ fun App() {
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
-            LauncherIconController.defer(context, settings.themeStyle.toLauncherIcon())
+            LauncherIconController.apply(context, settings.themeStyle.toLauncherIcon())
         }
     }
     DisposableEffect(lifecycleOwner, context) {

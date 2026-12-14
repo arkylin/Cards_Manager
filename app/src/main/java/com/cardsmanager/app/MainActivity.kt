@@ -6,6 +6,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -18,13 +19,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import com.cardsmanager.app.settings.LauncherIconController
-import com.cardsmanager.app.settings.markBackgroundRes
+import com.cardsmanager.app.settings.SettingsStore
+import com.cardsmanager.app.settings.ThemeMode
 import com.cardsmanager.app.ui.App
 import com.cardsmanager.app.ui.components.AppMark
+import com.cardsmanager.app.ui.theme.walletColors
 import kotlinx.coroutines.delay
 
 class MainActivity : FragmentActivity() {
@@ -60,8 +62,16 @@ class MainActivity : FragmentActivity() {
 private fun SplashCover(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val icon = remember { LauncherIconController.stored(context) }
+    val settings = remember(context) { SettingsStore(context) }
+    // 底色跟明暗模式走，不能跟图标走：深色模式下用浅底图标色会先闪一屏白
+    val dark = when (settings.themeMode) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
+    val background = walletColors(dark, settings.themeStyle).background
     Box(
-        modifier = modifier.fillMaxSize().background(colorResource(icon.markBackgroundRes)),
+        modifier = modifier.fillMaxSize().background(background),
         contentAlignment = Alignment.Center
     ) {
         AppMark(icon = icon, size = 132.dp, withBackground = false)

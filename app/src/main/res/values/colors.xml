@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="wallet_background">#F2F2F7</color>
+    <color name="splash_background">#F2F2F7</color>
     <color name="launcher_background">#F2F2F7</color>
     <color name="launcher_background_minimal">#1B1B1F</color>
 </resources>

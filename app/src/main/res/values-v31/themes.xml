@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.CardsManager" parent="@style/CardsManagerBaseTheme">
-        <item name="android:windowSplashScreenBackground">@color/launcher_background</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_background</item>
         <!-- 系统闪屏不画图标：图标要跟随用户选的风格，先透明占位，
              再由 MainActivity 里的 SplashCover 画当前风格的图标。 -->
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_transparent</item>

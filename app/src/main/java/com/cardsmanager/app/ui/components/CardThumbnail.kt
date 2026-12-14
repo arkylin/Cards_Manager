@@ -68,12 +68,14 @@ fun CardThumbnail(card: CardRecord, modifier: Modifier = Modifier) {
 internal fun BoxScope.CardBackground(
     card: CardRecord,
     imageFile: (String?) -> File?,
-    showPhoto: Boolean = true
+    showPhoto: Boolean = true,
+    // 按卡片实际显示宽度解码即可，没必要为了 100dp 的切片解一张 1600px 的大图
+    maxEdge: Int = 1600
 ) {
     val palette = card.theme.palette()
     // 关掉卡面照片时连解码都跳过，几十张卡滚动也不会反复读图
     val image = if (showPhoto) {
-        rememberCardImage(imageFile(card.frontImage), maxEdge = 1600, crop = card.frontCrop)
+        rememberCardImage(imageFile(card.frontImage), maxEdge = maxEdge, crop = card.frontCrop)
     } else {
         null
     }

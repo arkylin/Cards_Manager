@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 深色模式：窗口与系统闪屏底色走黑，冷启动不再先闪一屏白 -->
+    <color name="wallet_background">#000000</color>
+    <color name="splash_background">#000000</color>
+</resources>

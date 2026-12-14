@@ -353,7 +353,8 @@ fun UpdateSettingsSection(
             .filter { it.isNotEmpty() && !it.startsWith(">") }
             .take(5)
             .joinToString("\n")
-        val message = buildString {
+        // 不要叫 message：会和上面展示在行内的 message 状态重名，读起来容易搞混
+        val dialogMessage = buildString {
             if (info.sizeLabel.isNotBlank()) append(info.sizeLabel)
             if (summary.isNotBlank()) {
                 if (isNotEmpty()) append("\n\n")
@@ -363,7 +364,7 @@ fun UpdateSettingsSection(
         }
         WalletDialog(
             title = "发现新版本 ${info.versionName}",
-            message = message,
+            message = dialogMessage,
             confirmText = "下载并安装",
             confirmEnabled = !downloading,
             onConfirm = { startDownload(info) },

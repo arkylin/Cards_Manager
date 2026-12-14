@@ -48,7 +48,13 @@ class ApkInstaller(private val context: Context) {
                     output.flush()
                 }
             }
-            if (written <= 0L) throw IllegalStateException("下载到的文件为空")
+            try {
+                verifyDownload(written, total)
+            } catch (error: IllegalStateException) {
+                // 半截 APK 交给安装器只会得到“解析失败”，直接删掉并要求重下
+                target.delete()
+                throw error
+            }
             onProgress(1f)
             target
         } finally {
@@ -78,5 +84,18 @@ class ApkInstaller(private val context: Context) {
 
     fun cleanUp(fileName: String) {
         runCatching { File(context.cacheDir, fileName).delete() }
+    }
+
+    companion object {
+        /**
+         * 校验下载结果。第三方加速代理偶尔会提前断开，contentLength 写了 57MB
+         * 却只给 51MB；这种包交给安装器只会报解析失败。
+         */
+        internal fun verifyDownload(written: Long, total: Long) {
+            if (written <= 0L) throw IllegalStateException("下载到的文件为空")
+            if (total > 0L && written != total) {
+                throw IllegalStateException("下载不完整（$written/$total 字节），请重试或更换更新源")
+            }
+        }
     }
 }
