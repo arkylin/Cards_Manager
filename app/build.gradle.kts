@@ -97,7 +97,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
-    implementation("androidx.biometric:biometric:1.1.0")
+    // 1.4.0-alpha05 的 PromptInfo.Builder 才有 setLogoRes：系统指纹弹窗里的小图标要跟当前
+    // 风格的图标一致，1.1.0 只能读 manifest 的固定图标。用 alpha05 而不是 1.4.0 正式版，
+    // 因为后者要求 compileSdk 36，本项目还在 35；两者这套 logo API 一致。
+    implementation("androidx.biometric:biometric:1.4.0-alpha05")
 
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.ui:ui")

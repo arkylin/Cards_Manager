@@ -108,6 +108,7 @@ import com.cardsmanager.app.ui.theme.WalletShapes
 import com.cardsmanager.app.ui.theme.WalletSpacing
 import com.cardsmanager.app.ui.theme.WalletDimens
 import com.cardsmanager.app.ui.theme.rememberReduceMotion
+import com.cardsmanager.app.ui.theme.walletColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -371,15 +372,27 @@ fun SettingsScreen(
                         )
                         ListDivider(startPadding = 0)
                         Text("风格", color = colors.textSecondary, style = MaterialTheme.typography.labelMedium)
-                        SegmentedControl(
-                            options = listOf(
-                                ThemeStyle.CLASSIC to "经典",
-                                ThemeStyle.MINIMAL to "极简",
-                                ThemeStyle.WARM to "暖调"
-                            ),
-                            selected = settings.themeStyle,
-                            onSelect = ::selectStyle
-                        )
+                        // 六套风格两行排开：分段的横向控件塞不下六项
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ThemeStyle.entries.chunked(3).forEach { row ->
+                                Row(
+                                    Modifier.fillMaxWidth().selectableGroup(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    row.forEach { style ->
+                                        StyleChip(
+                                            style = style,
+                                            selected = settings.themeStyle == style,
+                                            onClick = { selectStyle(style) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    repeat(3 - row.size) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
                         ListDivider(startPadding = 0)
                         Text("卡面", color = colors.textSecondary, style = MaterialTheme.typography.labelMedium)
                         SegmentedControl(
@@ -397,17 +410,29 @@ fun SettingsScreen(
                         )
                         ListDivider(startPadding = 0)
                         Text("应用图标", color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
-                        Row(
-                            Modifier.fillMaxWidth().selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(WalletSpacing.xs)
-                        ) {
-                            ThemeStyle.entries.forEach { style ->
-                                LauncherIconOption(
-                                    style = style,
-                                    selected = settings.themeStyle == style,
-                                    onClick = { selectStyle(style) },
-                                    modifier = Modifier.weight(1f)
-                                )
+                        Text(
+                            "六套风格各有一个桌面图标，系统指纹弹窗里的图标也跟着换",
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ThemeStyle.entries.chunked(3).forEach { row ->
+                                Row(
+                                    Modifier.fillMaxWidth().selectableGroup(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    row.forEach { style ->
+                                        LauncherIconOption(
+                                            style = style,
+                                            selected = settings.themeStyle == style,
+                                            onClick = { selectStyle(style) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    repeat(3 - row.size) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
                             }
                         }
                         ListDivider(startPadding = 0)
@@ -900,6 +925,52 @@ private fun ActionPill(
 }
 
 @Composable
+private fun StyleChip(
+    style: ThemeStyle,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalWalletColors.current
+    Box(
+        modifier
+            .heightIn(min = 48.dp)
+            .clip(WalletShapes.small)
+            .background(if (selected) colors.accentSoft else colors.fieldFill)
+            .border(
+                width = if (selected) 1.5.dp else WalletDimens.hairline,
+                color = if (selected) colors.accent else Color.Transparent,
+                shape = WalletShapes.small
+            )
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp)
+            .testTag("style_${style.name.lowercase()}"),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            // 小色点直接给出这套风格的强调色，比纯文字更好挑
+            Box(
+                Modifier
+                    .size(10.dp)
+                    .background(
+                        walletColors(dark = colors.dark, style = style).accent,
+                        WalletShapes.circle
+                    )
+            )
+            Text(
+                style.label,
+                color = if (selected) colors.accent else colors.textPrimary,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 private fun LauncherIconOption(
     style: ThemeStyle,
     selected: Boolean,
@@ -907,11 +978,7 @@ private fun LauncherIconOption(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalWalletColors.current
-    val label = when (style) {
-        ThemeStyle.CLASSIC -> "经典"
-        ThemeStyle.MINIMAL -> "极简"
-        ThemeStyle.WARM -> "暖调"
-    }
+    val label = style.label
     Column(
         modifier.clip(WalletShapes.field)
             .background(if (selected) colors.accentSoft else colors.surface)

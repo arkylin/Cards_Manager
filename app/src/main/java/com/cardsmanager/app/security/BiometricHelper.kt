@@ -5,6 +5,8 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.cardsmanager.app.settings.LauncherIconController
+import com.cardsmanager.app.settings.logoRes
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.Cipher
 
@@ -70,13 +72,18 @@ class BiometricHelper(
                 // Keep the prompt open so the user can retry the fingerprint.
             }
         }
-        val info = BiometricPrompt.PromptInfo.Builder()
+        val builder = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
             .setSubtitle("卡包本地加密数据")
             .setNegativeButtonText(negative)
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
             .setConfirmationRequired(false)
-            .build()
+        // 系统指纹弹窗里的小图标默认读 manifest 的应用级图标（中性配色，安装后不可改）。
+        // 这里按当前风格显式传一份 logo，弹窗里的图标才和桌面图标一致。
+        val icon = LauncherIconController.stored(host)
+        builder.setLogoRes(icon.logoRes)
+        builder.setLogoDescription("卡包")
+        val info = builder.build()
         try {
             BiometricPrompt(host, executor, callback)
                 .authenticate(info, BiometricPrompt.CryptoObject(cipher))

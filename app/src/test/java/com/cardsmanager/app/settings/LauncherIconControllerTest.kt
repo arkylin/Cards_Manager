@@ -44,10 +44,30 @@ class LauncherIconControllerTest {
 
     @Test
     fun manifestDefaultsMatchTheAliasDeclarations() {
-        // 只有经典 alias 在 manifest 里默认启用，另外两个默认关闭
+        // 只有经典 alias 在 manifest 里默认启用，其余全部默认关闭
         assertTrue(LauncherIcon.CLASSIC.enabledByDefault)
-        assertFalse(LauncherIcon.MINIMAL.enabledByDefault)
-        assertFalse(LauncherIcon.WARM.enabledByDefault)
+        LauncherIcon.entries.filter { it != LauncherIcon.CLASSIC }.forEach { icon ->
+            assertFalse("${icon.name} 不应默认启用", icon.enabledByDefault)
+        }
+    }
+
+    @Test
+    fun everyStyleMapsToItsOwnIcon() {
+        // 风格与图标一一对应，六套风格不能有两条落到同一个图标上
+        val icons = ThemeStyle.entries.map { it.toLauncherIcon() }
+        assertEquals(ThemeStyle.entries.size, icons.toSet().size)
+        ThemeStyle.entries.forEach { style ->
+            assertEquals(style.name, style.toLauncherIcon().name)
+        }
+    }
+
+    @Test
+    fun sixStylesAreOffered() {
+        assertEquals(6, ThemeStyle.entries.size)
+        assertEquals(
+            listOf("经典", "极简", "暖调", "海盐", "森野", "樱粉"),
+            ThemeStyle.entries.map { it.label }
+        )
     }
 
     @Test

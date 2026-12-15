@@ -54,6 +54,9 @@ fun darkWalletColors(style: ThemeStyle): WalletColors {
         ThemeStyle.CLASSIC -> Color(0xFF0A84FF)
         ThemeStyle.MINIMAL -> Color(0xFFEBEBF5)
         ThemeStyle.WARM -> Color(0xFFFFB340)
+        ThemeStyle.OCEAN -> Color(0xFF4FC3F7)
+        ThemeStyle.FOREST -> Color(0xFF7BC67E)
+        ThemeStyle.SAKURA -> Color(0xFFFF9EC4)
     }
     return WalletColors(
         dark = true,
@@ -68,7 +71,14 @@ fun darkWalletColors(style: ThemeStyle): WalletColors {
         textSecondary = Color(0xFFEBEBF5).copy(alpha = 0.60f),
         textTertiary = Color(0xFFEBEBF5).copy(alpha = 0.50f),
         accent = accent,
-        onAccent = if (style == ThemeStyle.CLASSIC) Color.White else Color.Black,
+        // 极简与深色下的浅色强调色对比度低，用黑字；其余用白字
+        onAccent = if (style == ThemeStyle.CLASSIC || style == ThemeStyle.OCEAN ||
+            style == ThemeStyle.FOREST || style == ThemeStyle.SAKURA
+        ) {
+            Color.White
+        } else {
+            Color.Black
+        },
         accentButton = accent,
         accentSoft = accent.copy(alpha = 0.16f),
         danger = Color(0xFFFF453A),
@@ -95,15 +105,31 @@ fun lightWalletColors(style: ThemeStyle): WalletColors {
         ThemeStyle.CLASSIC -> Color(0xFF5B4BE4)
         ThemeStyle.MINIMAL -> Color(0xFF1C1C1E)
         ThemeStyle.WARM -> Color(0xFFA65E00)
+        ThemeStyle.OCEAN -> Color(0xFF0277BD)
+        ThemeStyle.FOREST -> Color(0xFF2E7D46)
+        ThemeStyle.SAKURA -> Color(0xFFC2185B)
+    }
+    // 海盐偏冷的浅蓝底、森野偏绿的米底、樱粉偏粉的暖底，其余保持系统浅灰
+    val background = when (style) {
+        ThemeStyle.OCEAN -> Color(0xFFEFF6FA)
+        ThemeStyle.FOREST -> Color(0xFFF1F6F0)
+        ThemeStyle.SAKURA -> Color(0xFFFBF1F4)
+        else -> Color(0xFFF2F2F7)
+    }
+    val fieldFill = when (style) {
+        ThemeStyle.OCEAN -> Color(0xFFE3EFF6)
+        ThemeStyle.FOREST -> Color(0xFFE7F0E6)
+        ThemeStyle.SAKURA -> Color(0xFFF7E7EC)
+        else -> Color(0xFFF2F2F7)
     }
     return WalletColors(
         dark = false,
-        background = Color(0xFFF2F2F7),
+        background = background,
         backgroundRaised = Color.White,
         surface = Color.White,
         surfaceHigh = Color.White,
         surfacePressed = Color(0xFFD1D1D6),
-        fieldFill = Color(0xFFF2F2F7),
+        fieldFill = fieldFill,
         divider = Color(0xFF3C3C43).copy(alpha = 0.29f),
         textPrimary = Color.Black,
         textSecondary = Color(0xFF3C3C43).copy(alpha = 0.60f),

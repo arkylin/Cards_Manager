@@ -4,4 +4,7 @@
     <color name="splash_background">#F2F2F7</color>
     <color name="launcher_background">#F2F2F7</color>
     <color name="launcher_background_minimal">#1B1B1F</color>
+    <color name="launcher_background_ocean">#E4F2FA</color>
+    <color name="launcher_background_forest">#E8F2E6</color>
+    <color name="launcher_background_sakura">#FBE8EE</color>
 </resources>

@@ -8,8 +8,13 @@ import com.cardsmanager.app.update.UpdateSource
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
-enum class ThemeStyle {
-    CLASSIC, MINIMAL, WARM;
+enum class ThemeStyle(val label: String) {
+    CLASSIC("经典"),
+    MINIMAL("极简"),
+    WARM("暖调"),
+    OCEAN("海盐"),
+    FOREST("森野"),
+    SAKURA("樱粉");
 
     internal val storageName: String
         get() = if (this == CLASSIC) "GLASS" else name

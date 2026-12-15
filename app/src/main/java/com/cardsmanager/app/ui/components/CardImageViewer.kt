@@ -2,8 +2,7 @@ package com.cardsmanager.app.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -111,10 +110,19 @@ fun CardImageViewer(
     }
     var scale by remember(backVisible, showOriginal) { mutableFloatStateOf(1f) }
     var offset by remember(backVisible, showOriginal) { mutableStateOf(Offset.Zero) }
-    val flipSpec = tween<Float>(340, easing = FastOutSlowInEasing)
+    // 翻面分两段：先加速转到侧立、在侧立停一瞬（像被手指捏住），再翻过去。
+    // 时间轴写成纯函数放在 CardFlipTimeline.kt，单测直接验「侧立处确实有停顿」。
     fun flipTo(target: Float) {
+        val clamped = target.coerceIn(0f, 180f)
+        val keys = flipTimeline(flipAngle.value, clamped)
         gestureScope.launch {
-            flipAngle.animateTo(target.coerceIn(0f, 180f), flipSpec)
+            flipAngle.animateTo(
+                targetValue = clamped,
+                animationSpec = keyframes {
+                    durationMillis = keys.last().timeMs
+                    keys.forEach { key -> key.angle at key.timeMs }
+                }
+            )
         }
     }
 

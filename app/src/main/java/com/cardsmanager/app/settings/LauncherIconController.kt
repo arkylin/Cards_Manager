@@ -11,7 +11,10 @@ import com.cardsmanager.app.R
 enum class LauncherIcon(val alias: String, val enabledByDefault: Boolean) {
     CLASSIC("ClassicLauncher", true),
     MINIMAL("MinimalLauncher", false),
-    WARM("WarmLauncher", false);
+    WARM("WarmLauncher", false),
+    OCEAN("OceanLauncher", false),
+    FOREST("ForestLauncher", false),
+    SAKURA("SakuraLauncher", false);
 
     companion object {
         fun fromStored(value: String?): LauncherIcon =
@@ -26,14 +29,32 @@ val LauncherIcon.foregroundRes: Int
         LauncherIcon.CLASSIC -> R.drawable.ic_launcher_classic_foreground
         LauncherIcon.MINIMAL -> R.drawable.ic_launcher_minimal_foreground
         LauncherIcon.WARM -> R.drawable.ic_launcher_warm_foreground
+        LauncherIcon.OCEAN -> R.drawable.ic_launcher_ocean_foreground
+        LauncherIcon.FOREST -> R.drawable.ic_launcher_forest_foreground
+        LauncherIcon.SAKURA -> R.drawable.ic_launcher_sakura_foreground
     }
 
-/** 前景画在哪个底色上：极简是深底，其余两套是浅底。 */
+/** 前景画在哪个底色上：极简是深底，其余是浅底。 */
 @get:ColorRes
 val LauncherIcon.markBackgroundRes: Int
     get() = when (this) {
         LauncherIcon.MINIMAL -> R.color.launcher_background_minimal
+        LauncherIcon.OCEAN -> R.color.launcher_background_ocean
+        LauncherIcon.FOREST -> R.color.launcher_background_forest
+        LauncherIcon.SAKURA -> R.color.launcher_background_sakura
         else -> R.color.launcher_background
+    }
+
+/** 系统指纹弹窗里显示的方形 logo：底色 + 前景，和桌面图标同款。 */
+@get:DrawableRes
+val LauncherIcon.logoRes: Int
+    get() = when (this) {
+        LauncherIcon.CLASSIC -> R.drawable.ic_logo_classic
+        LauncherIcon.MINIMAL -> R.drawable.ic_logo_minimal
+        LauncherIcon.WARM -> R.drawable.ic_logo_warm
+        LauncherIcon.OCEAN -> R.drawable.ic_logo_ocean
+        LauncherIcon.FOREST -> R.drawable.ic_logo_forest
+        LauncherIcon.SAKURA -> R.drawable.ic_logo_sakura
     }
 
 /** 风格与图标一一对应，换风格就是换图标。 */
@@ -41,6 +62,9 @@ fun ThemeStyle.toLauncherIcon(): LauncherIcon = when (this) {
     ThemeStyle.CLASSIC -> LauncherIcon.CLASSIC
     ThemeStyle.MINIMAL -> LauncherIcon.MINIMAL
     ThemeStyle.WARM -> LauncherIcon.WARM
+    ThemeStyle.OCEAN -> LauncherIcon.OCEAN
+    ThemeStyle.FOREST -> LauncherIcon.FOREST
+    ThemeStyle.SAKURA -> LauncherIcon.SAKURA
 }
 
 internal data class AliasSwitch(
