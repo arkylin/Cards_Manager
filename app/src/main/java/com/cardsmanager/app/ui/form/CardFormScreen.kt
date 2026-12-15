@@ -85,7 +85,8 @@ import com.cardsmanager.app.model.CardDraft
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.model.CardTheme
 import com.cardsmanager.app.model.ImageSlot
-import com.cardsmanager.app.ui.components.CardImageViewer
+import com.cardsmanager.app.ui.components.CardViewerTarget
+import com.cardsmanager.app.ui.components.LocalCardViewerHost
 import com.cardsmanager.app.ui.components.ChoiceChip
 import com.cardsmanager.app.ui.components.GroupedSurface
 import com.cardsmanager.app.ui.components.ListDivider
@@ -130,7 +131,7 @@ fun CardFormScreen(
         "拍摄或导入卡面，再把常用信息保存在本机。"
     }
     val canSave = !saving && !importing
-    var previewSlot by remember(draft.id) { mutableStateOf<ImageSlot?>(null) }
+    val viewerHost = LocalCardViewerHost.current
     val formScrollState = rememberScrollState()
     val density = LocalDensity.current
     val nameFocusRequester = remember { FocusRequester() }
@@ -213,7 +214,23 @@ fun CardFormScreen(
                                 onPickGallery = onPickGallery,
                                 onCropImage = onCropImage,
                                 onRecognizeImage = onRecognizeImage,
-                                onPreview = { previewSlot = it }
+                                onPreview = { slot ->
+                                    val pageLabel = if (slot == ImageSlot.FRONT) "正面" else "背面"
+                                    viewerHost?.show(
+                                        CardViewerTarget(
+                                            title = if (draft.name.isBlank()) {
+                                                "${pageLabel}预览"
+                                            } else {
+                                                "${draft.name} · $pageLabel"
+                                            },
+                                            frontFile = imageFile(draft.frontImage),
+                                            frontCrop = draft.frontCrop,
+                                            backFile = imageFile(draft.backImage),
+                                            backCrop = draft.backCrop,
+                                            initialSide = slot
+                                        )
+                                    )
+                                }
                             )
                         }
                     }
@@ -427,24 +444,6 @@ fun CardFormScreen(
             }
         }
 
-    }
-
-    previewSlot?.let { slot ->
-        val front = slot == ImageSlot.FRONT
-        val pageLabel = if (front) "正面" else "背面"
-        CardImageViewer(
-            title = if (draft.name.isBlank()) {
-                "${pageLabel}预览"
-            } else {
-                "${draft.name} · $pageLabel"
-            },
-            frontFile = imageFile(draft.frontImage),
-            frontCrop = draft.frontCrop,
-            backFile = imageFile(draft.backImage),
-            backCrop = draft.backCrop,
-            initialSide = slot,
-            onDismiss = { previewSlot = null }
-        )
     }
 
     if (confirmDelete && onDelete != null) {

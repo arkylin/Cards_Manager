@@ -99,8 +99,7 @@ fun WalletCardFace(
     val interaction = remember { MutableInteractionSource() }
     val reduceMotion = rememberReduceMotion()
     val pressed by interaction.collectIsPressedAsState()
-    var showViewer by remember(card.id) { mutableStateOf(false) }
-    var viewerSide by remember(card.id) { mutableStateOf(ImageSlot.FRONT) }
+    val viewerHost = LocalCardViewerHost.current
     var back by remember(card.id) { mutableStateOf(false) }
     var backSign by remember(card.id) { mutableFloatStateOf(1f) }
     var dragging by remember(card.id) { mutableStateOf(false) }
@@ -126,6 +125,20 @@ fun WalletCardFace(
     val backVisible = expanded && (
         if (reduceMotion) back else normalizedAngle in 90f..270f
         )
+    // 0 = 正对镜头，1 = 完全侧立；光影、抬升、缩放都跟着它走
+    // 大图交给根布局上的预览宿主：Dialog 的窗口会被系统栏内缩，黑底铺不满状态栏
+    fun showFullPhoto() {
+        viewerHost?.show(
+            CardViewerTarget(
+                title = card.name,
+                frontFile = imageFile(card.frontImage),
+                frontCrop = card.frontCrop,
+                backFile = imageFile(card.backImage),
+                backCrop = card.backCrop,
+                initialSide = if (backVisible) ImageSlot.BACK else ImageSlot.FRONT
+            )
+        )
+    }
     // 0 = 正对镜头，1 = 完全侧立；光影、抬升、缩放都跟着它走
     val lateral = abs(sin(angle * (PI.toFloat() / 180f))).coerceIn(0f, 1f)
     val lift = lateral * lateral
@@ -247,10 +260,7 @@ fun WalletCardFace(
                     when {
                         !expanded -> onSelect()
                         collapseOnTap -> onCollapse()
-                        hasMedia -> {
-                            viewerSide = if (backVisible) ImageSlot.BACK else ImageSlot.FRONT
-                            showViewer = true
-                        }
+                        hasMedia -> showFullPhoto()
                     }
                 }
             )
@@ -367,10 +377,7 @@ fun WalletCardFace(
                         label = "查看完整照片",
                         testTag = "card_view_image",
                         palette = palette,
-                        onClick = {
-                            viewerSide = if (backVisible) ImageSlot.BACK else ImageSlot.FRONT
-                            showViewer = true
-                        }
+                        onClick = { showFullPhoto() }
                     )
                 }
                 CardCornerButton(
@@ -381,17 +388,6 @@ fun WalletCardFace(
                     onClick = onEdit
                 )
             }
-        }
-        if (showViewer) {
-            CardImageViewer(
-                title = card.name,
-                frontFile = imageFile(card.frontImage),
-                frontCrop = card.frontCrop,
-                backFile = imageFile(card.backImage),
-                backCrop = card.backCrop,
-                initialSide = viewerSide,
-                onDismiss = { showViewer = false }
-            )
         }
     }
 }

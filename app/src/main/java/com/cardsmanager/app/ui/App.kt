@@ -39,6 +39,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -110,6 +111,10 @@ import com.cardsmanager.app.ui.theme.WalletMotion
 import com.cardsmanager.app.ui.theme.WalletSpacing
 import com.cardsmanager.app.ui.theme.rememberReduceMotion
 import com.cardsmanager.app.ui.components.AppMark
+import com.cardsmanager.app.ui.components.CardImageViewer
+import com.cardsmanager.app.ui.components.CardViewerHost
+import com.cardsmanager.app.ui.components.CardViewerTarget
+import com.cardsmanager.app.ui.components.LocalCardViewerHost
 import com.cardsmanager.app.ui.components.WalletBackdrop
 import com.cardsmanager.app.ui.components.WalletTab
 import com.cardsmanager.app.ui.components.WalletTabBar
@@ -206,86 +211,110 @@ private fun WalletRoot(settings: SettingsStore) {
     )
     val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    var viewerTarget by remember { mutableStateOf<CardViewerTarget?>(null) }
+    val viewerHost = remember { CardViewerHost { target -> viewerTarget = target } }
+
+    // 外层不带任何系统栏内边距：大图预览要铺满整块屏幕（含状态栏和导航栏）
     Box(
         Modifier
             .fillMaxSize()
             .background(colors.background)
-            .drawBehind {
-                if (navBarInset > 0.dp) {
-                    val bandHeight = navBarInset.toPx()
-                    drawRect(
-                        color = bottomChrome,
-                        topLeft = Offset(0f, size.height - bandHeight),
-                        size = Size(size.width, bandHeight)
-                    )
-                }
-            }
-            // 只给系统导航栏留位：状态栏交给各页面自己处理，
-            // 相机、裁切这类深色页才能铺到状态栏底下
-            .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
-        when {
-            !bootstrapDone -> BootstrapScreen(settings.themeStyle.toLauncherIcon())
-            keyLost -> KeyLostScreen(
-                onReset = {
-                    scope.launch {
-                        withContext(Dispatchers.IO) {
-                            crypto.resetAll()
-                            clearWalletFiles(context)
-                        }
-                        val result = withContext(Dispatchers.IO) { crypto.bootstrap() }
-                        if (result == BootstrapResult.UNLOCKED) {
-                            keyLost = false
-                            enterSession()
-                        } else {
-                            keyLost = true
-                        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    if (navBarInset > 0.dp) {
+                        val bandHeight = navBarInset.toPx()
+                        drawRect(
+                            color = bottomChrome,
+                            topLeft = Offset(0f, size.height - bandHeight),
+                            size = Size(size.width, bandHeight)
+                        )
                     }
-                },
-                onExit = { activity?.finish() }
-            )
-            !unlocked -> LockScreen(
-                lockType = lockType,
-                pinLength = pinLength,
-                biometricEnabled = biometricEnabled && biometric?.canAuthenticate() == true,
-                icon = settings.themeStyle.toLauncherIcon(),
-                autoPromptSessionId = lockVersion,
-                submitting = submitting,
-                error = lockError,
-                onSecret = { secret ->
-                    lockError = null
-                    submitting = true
-                    scope.launch {
-                        val ok = withContext(Dispatchers.Default) { crypto.unlockWithSecret(secret) }
-                        if (ok) {
-                            enterSession()
-                        } else {
-                            lockError = "凭据错误，请重试"
-                        }
-                        submitting = false
-                    }
-                },
-                onBiometric = {
-                    if (biometric == null) {
-                        lockError = "此设备不支持指纹解锁"
-                    } else {
-                        lockError = null
-                        biometric.unlock { ok ->
-                            if (ok) {
-                                AppLockGate.biometricAutoPrompt.markSucceeded(lockVersion)
-                                scope.launch { enterSession() }
+                }
+                // 只给系统导航栏留位：状态栏交给各页面自己处理，
+                // 相机、裁切这类深色页才能铺到状态栏底下
+                .windowInsetsPadding(WindowInsets.navigationBars)
+        ) {
+            when {
+                !bootstrapDone -> BootstrapScreen(settings.themeStyle.toLauncherIcon())
+                keyLost -> KeyLostScreen(
+                    onReset = {
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                crypto.resetAll()
+                                clearWalletFiles(context)
+                            }
+                            val result = withContext(Dispatchers.IO) { crypto.bootstrap() }
+                            if (result == BootstrapResult.UNLOCKED) {
+                                keyLost = false
+                                enterSession()
                             } else {
-                                lockError = "指纹解锁未完成，请使用凭据"
+                                keyLost = true
+                            }
+                        }
+                    },
+                    onExit = { activity?.finish() }
+                )
+                !unlocked -> LockScreen(
+                    lockType = lockType,
+                    pinLength = pinLength,
+                    biometricEnabled = biometricEnabled && biometric?.canAuthenticate() == true,
+                    icon = settings.themeStyle.toLauncherIcon(),
+                    autoPromptSessionId = lockVersion,
+                    submitting = submitting,
+                    error = lockError,
+                    onSecret = { secret ->
+                        lockError = null
+                        submitting = true
+                        scope.launch {
+                            val ok = withContext(Dispatchers.Default) { crypto.unlockWithSecret(secret) }
+                            if (ok) {
+                                enterSession()
+                            } else {
+                                lockError = "凭据错误，请重试"
+                            }
+                            submitting = false
+                        }
+                    },
+                    onBiometric = {
+                        if (biometric == null) {
+                            lockError = "此设备不支持指纹解锁"
+                        } else {
+                            lockError = null
+                            biometric.unlock { ok ->
+                                if (ok) {
+                                    AppLockGate.biometricAutoPrompt.markSucceeded(lockVersion)
+                                    scope.launch { enterSession() }
+                                } else {
+                                    lockError = "指纹解锁未完成，请使用凭据"
+                                }
                             }
                         }
                     }
+                )
+                else -> CompositionLocalProvider(LocalCardViewerHost provides viewerHost) {
+                    WalletSession(
+                        settings = settings,
+                        crypto = crypto,
+                        onSettingsChanged = { lockVersion++ },
+                        onTabRootChange = { bottomChromeVisible = it }
+                    )
                 }
-            )
-            else -> WalletSession(
-                settings = settings,
-                crypto = crypto,
-                onSettingsChanged = { lockVersion++ },
-                onTabRootChange = { bottomChromeVisible = it }
+            }
+        }
+
+        // 大图预览在导航栏内边距之外：黑底一直铺到屏幕底边
+        viewerTarget?.let { target ->
+            CardImageViewer(
+                title = target.title,
+                frontFile = target.frontFile,
+                frontCrop = target.frontCrop,
+                backFile = target.backFile,
+                backCrop = target.backCrop,
+                initialSide = target.initialSide,
+                onDismiss = { viewerTarget = null }
             )
         }
     }

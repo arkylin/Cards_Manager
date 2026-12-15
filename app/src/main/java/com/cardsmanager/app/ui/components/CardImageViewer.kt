@@ -1,5 +1,6 @@
 package com.cardsmanager.app.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -54,10 +55,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.cardsmanager.app.model.CropQuad
 import com.cardsmanager.app.model.ImageSlot
+import com.cardsmanager.app.ui.theme.ForceLightSystemBarIcons
 import com.cardsmanager.app.ui.util.rememberCardImage
 import java.io.File
 import kotlin.math.abs
@@ -71,7 +71,8 @@ fun CardImageViewer(
     backFile: File?,
     backCrop: CropQuad?,
     initialSide: ImageSlot = ImageSlot.FRONT,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val startSide = when {
         initialSide == ImageSlot.BACK && backFile != null -> ImageSlot.BACK
@@ -117,17 +118,27 @@ fun CardImageViewer(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    // 不用 Dialog：它的窗口会被系统栏内缩，状态栏那一条只会露出被压暗的下层页面。
+    // 直接叠在根布局最上层，和 Activity 共用同一份 edge-to-edge。
+    ForceLightSystemBarIcons()
+    BackHandler(onBack = onDismiss)
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            // 盖住下层页面的触摸：子节点（关闭按钮、翻面手势）先处理，剩下的这里吞掉，
+            // 否则点空白会穿到底部 tab 栏
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { if (!it.isConsumed) it.consume() }
+                    }
+                }
+            }
     ) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black)
                 .testTag("card_viewer")
         ) {
             val viewWidth = constraints.maxWidth.toFloat()
@@ -281,8 +292,7 @@ fun CardImageViewer(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        // 翻面的手势提示放这里：这个 Dialog 不跟系统栏内缩，
-                        // 贴底的一行会被窗口多出来的底部区域挤到屏幕外
+                        // 翻面的手势提示放在副标题里：底部会被系统导航栏/手势条压住
                         text = if (canSwitchSide) {
                             "$sideLabel · $versionLabel · 左右滑动翻面"
                         } else {
