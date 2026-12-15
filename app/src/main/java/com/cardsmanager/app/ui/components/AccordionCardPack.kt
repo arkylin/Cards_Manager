@@ -1,6 +1,7 @@
 package com.cardsmanager.app.ui.components
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -87,47 +90,113 @@ fun AccordionCardPack(
     // 拖动时被拖的卡会撑成整卡，列表位置随之变化；落位必须按拖动开始那一刻的
     // 位置算，否则会拿被撑开的坐标去比较，落点整体偏移
     var frozenBounds by remember { mutableStateOf<Map<String, Pair<Float, Float>>?>(null) }
+    // 松手后外部保存新顺序是异步的：这期间先按目标顺序继续摆位，等 cards 换过来再归位，
+    // 否则松手瞬间其它卡片会先弹回原处、再跳到新位置
+    var pendingOrder by remember { mutableStateOf<List<String>?>(null) }
+    val currentIds = cards.map { it.id }
 
     fun select(id: String) {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         onExpandedChange(id)
     }
 
-    // 拖动手势的 pointerInput 只以 card.id 为 key，闭包会一直持有建立那一刻的 selectedId；
-    // 拖动展开的卡片时那还是 null，落位就会按折叠高度算中心、整体偏上。用 State 让它读到当前值
-    val currentSelectedId = rememberUpdatedState(selectedId)
-
-    // 拖动期间不改动列表，松手时按最近的中心点决定落位，避免布局跳动
-    fun finishDrag(id: String, peekPx: Float) {
-        val snapshot = frozenBounds ?: itemBounds
-        val anchor = snapshot[id] ?: itemBounds[id]
-        val fromIndex = cards.indexOfFirst { it.id == id }
-        val offset = dragOffset
-        draggingId = null
-        dragOffset = 0f
-        frozenBounds = null
-        if (anchor == null || fromIndex < 0) return
-        // 被拖的卡拖动时一定撑成整卡；冻结的是拖动前的高度，展开过的卡要按整高算中心
-        val targetCenter = visibleCenter(anchor, peekPx, expanded = id == currentSelectedId.value) + offset
-        var target = fromIndex
-        var best = Float.MAX_VALUE
-        cards.forEachIndexed { index, other ->
-            val bounds = snapshot[other.id] ?: itemBounds[other.id] ?: return@forEachIndexed
-            val center = visibleCenter(bounds, peekPx, expanded = other.id == currentSelectedId.value)
-            val distance = abs(center - targetCenter)
-            if (distance < best) {
-                best = distance
-                target = index
-            }
-        }
-        if (target != fromIndex) onMove(fromIndex, target)
+    LaunchedEffect(cards, pendingOrder) {
+        val pending = pendingOrder ?: return@LaunchedEffect
+        if (cards.map { it.id } == pending) pendingOrder = null
     }
 
     BoxWithConstraints(modifier) {
+        val density = LocalDensity.current
         val cardHeight = maxWidth / WalletDimens.cardAspectRatio
-        val peekPx = with(LocalDensity.current) { sliceHeight.toPx() }
+        val peekPx = with(density) { sliceHeight.toPx() }
         // 折叠项在列里占的高度 = 露出的切片 + 被下一张压住的部分
         val collapsedHeight = sliceHeight + StackOverlap
+        val cardHeightPx = with(density) { cardHeight.toPx() }
+        val slicePx = with(density) { sliceHeight.toPx() }
+        val collapsedPx = with(density) { collapsedHeight.toPx() }
+        val spacingPx = with(density) {
+            if (stacked) -StackOverlap.toPx() else WalletSpacing.sm.toPx()
+        }
+        val gapPx = with(density) { (StackOverlap * 2).toPx() }
+
+        // 与 Column 的排布规则完全一致：按给定顺序算出每张卡的 top，用来做让位位移
+        fun topsFor(order: List<CardRecord>): Map<String, Float> {
+            val tops = HashMap<String, Float>(order.size)
+            var y = 0f
+            order.forEachIndexed { idx, item ->
+                val expanded = stacked && item.id == selectedId
+                val h = when {
+                    !stacked || expanded -> cardHeightPx
+                    idx == order.lastIndex -> slicePx
+                    else -> collapsedPx
+                }
+                tops[item.id] = y
+                y += h + spacingPx
+                if (stacked && expanded && idx < order.lastIndex) y += gapPx
+            }
+            return tops
+        }
+
+        val baseTops = topsFor(cards)
+        val draggingIndex = cards.indexOfFirst { it.id == draggingId }
+        val frozen = frozenBounds
+        // 拖动中实时判断被拖卡悬停在哪张卡的槽位上：按拖动开始时的位置算，
+        // 不用让位后的坐标，避免动画互相喂、来回抖
+        val dragTargetIndex by remember(cards, selectedId, frozen, peekPx, draggingId) {
+            derivedStateOf {
+                val from = cards.indexOfFirst { it.id == draggingId }
+                val snapshot = frozen
+                if (from < 0 || snapshot == null) return@derivedStateOf -1
+                val anchor = snapshot[draggingId] ?: return@derivedStateOf -1
+                val center = visibleCenter(anchor, peekPx, expanded = draggingId == selectedId) +
+                    dragOffset
+                var best = Float.MAX_VALUE
+                var target = from
+                cards.forEachIndexed { index, other ->
+                    val bounds = snapshot[other.id] ?: return@forEachIndexed
+                    val otherCenter = visibleCenter(
+                        bounds, peekPx, expanded = other.id == selectedId
+                    )
+                    val distance = abs(otherCenter - center)
+                    if (distance < best) {
+                        best = distance
+                        target = index
+                    }
+                }
+                target
+            }
+        }
+
+        // 目标顺序：拖动中用悬停位置，松手后等外部写回期间用 pendingOrder
+        val movingOrder: List<CardRecord> = when {
+            draggingIndex >= 0 && dragTargetIndex >= 0 && dragTargetIndex != draggingIndex ->
+                cards.toMutableList().apply { add(dragTargetIndex, removeAt(draggingIndex)) }
+
+            pendingOrder != null && pendingOrder != currentIds -> {
+                val byId = cards.associateBy { it.id }
+                pendingOrder.orEmpty().mapNotNull { byId[it] }
+                    .takeIf { it.size == cards.size } ?: cards
+            }
+
+            else -> cards
+        }
+        val targetTops = if (movingOrder === cards) baseTops else topsFor(movingOrder)
+        val shifting = draggingId != null || (pendingOrder != null && pendingOrder != currentIds)
+
+        fun endDrag(id: String, cancelled: Boolean) {
+            val from = cards.indexOfFirst { it.id == id }
+            val target = if (cancelled) from else dragTargetIndex
+            draggingId = null
+            dragOffset = 0f
+            frozenBounds = null
+            if (!cancelled && from >= 0 && target in cards.indices && target != from) {
+                val order = cards.toMutableList().apply { add(target, removeAt(from)) }
+                pendingOrder = order.map { it.id }
+                onMove(from, target)
+            } else {
+                pendingOrder = null
+            }
+        }
         Column(
             Modifier.fillMaxWidth().testTag("card_stack"),
             verticalArrangement = if (stacked) {
@@ -158,11 +227,31 @@ fun AccordionCardPack(
                         expanded -> cards.size + 1f
                         else -> (index + 1).toFloat()
                     }
-                    // 拖动中把卡片撑成整卡，手指拿起来的是完整卡片而不是一条切片
-                    val visibleHeight = if (dragging) cardHeight else stackHeight
+                    // 拖动时列里的高度保持不变，完整卡面靠解除裁剪溢出绘制：
+                    // 被拖卡一撑高会把下方卡片推走，和让位动画叠在一起就乱了
+                    val visibleHeight = stackHeight
                     // 高度还没撑满时保持裁剪：只露出上方一条卡面，随高度长高一点点显出来；
                     // 撑满后放开裁剪，让 3D 翻转的透视投影和阴影能画到自身矩形之外。
                     val settled = dragging || !stacked || stackHeight >= cardHeight - 0.5.dp
+                    // 其它卡片按目标顺序让位：位移 = 目标 top - 当前 top，弹簧过渡形成穿插
+                    val shiftTarget = if (dragging) {
+                        0f
+                    } else {
+                        (targetTops[card.id] ?: 0f) - (baseTops[card.id] ?: 0f)
+                    }
+                    val shift by animateFloatAsState(
+                        targetValue = shiftTarget,
+                        animationSpec = if (reduceMotion) {
+                            snap()
+                        } else {
+                            spring(dampingRatio = 0.82f, stiffness = 520f)
+                        },
+                        label = "card-shift"
+                    )
+                    // 手势闭包只以 card.id 为 key，endDrag 每次重组都会重建，用 State 拿到最新那个
+                    val endDragLatest = rememberUpdatedState { cancelled: Boolean ->
+                        endDrag(card.id, cancelled)
+                    }
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -170,7 +259,11 @@ fun AccordionCardPack(
                             .zIndex(stackIndex)
                             // 常驻的图形层：拖动时只改数值，避免链结构变化打断进行中的手势
                             .graphicsLayer {
-                                translationY = if (dragging) dragOffset else 0f
+                                translationY = when {
+                                    dragging -> dragOffset
+                                    shifting -> shift
+                                    else -> 0f
+                                }
                                 val lift = if (dragging) 1.02f else 1f
                                 scaleX = lift
                                 scaleY = lift
@@ -211,6 +304,7 @@ fun AccordionCardPack(
                                             draggingId = card.id
                                             frozenBounds = itemBounds.toMap()
                                             dragOffset = 0f
+                                            pendingOrder = null
                                             haptics.performHapticFeedback(
                                                 HapticFeedbackType.LongPress
                                             )
@@ -219,12 +313,8 @@ fun AccordionCardPack(
                                             change.consume()
                                             dragOffset += amount.y
                                         },
-                                        onDragEnd = { finishDrag(card.id, peekPx) },
-                                        onDragCancel = {
-                                            draggingId = null
-                                            frozenBounds = null
-                                            dragOffset = 0f
-                                        }
+                                        onDragEnd = { endDragLatest.value(false) },
+                                        onDragCancel = { endDragLatest.value(true) }
                                     )
                                 }
                             } else {

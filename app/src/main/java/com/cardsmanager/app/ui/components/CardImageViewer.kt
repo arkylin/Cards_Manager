@@ -111,7 +111,7 @@ fun CardImageViewer(
     }
     var scale by remember(backVisible, showOriginal) { mutableFloatStateOf(1f) }
     var offset by remember(backVisible, showOriginal) { mutableStateOf(Offset.Zero) }
-    val flipSpec = tween<Float>(260, easing = FastOutSlowInEasing)
+    val flipSpec = tween<Float>(340, easing = FastOutSlowInEasing)
     fun flipTo(target: Float) {
         gestureScope.launch {
             flipAngle.animateTo(target.coerceIn(0f, 180f), flipSpec)
@@ -224,8 +224,8 @@ fun CardImageViewer(
                         .fillMaxSize()
                         .graphicsLayer {
                             rotationY = flipAngle.value
-                            // 比默认 8dp 稍远一点，翻面时边缘的透视变形不会太夸张
-                            cameraDistance = 16f * density
+                            // 视距拉远（默认 8dp）：透视更平，翻面时边缘不再被明显拉伸
+                            cameraDistance = 40f * density
                         },
                     contentAlignment = Alignment.Center
                 ) {
