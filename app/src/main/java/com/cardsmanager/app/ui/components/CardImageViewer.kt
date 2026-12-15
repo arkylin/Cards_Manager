@@ -1,6 +1,7 @@
 package com.cardsmanager.app.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,16 +31,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,9 +61,7 @@ import com.cardsmanager.app.model.ImageSlot
 import com.cardsmanager.app.ui.util.rememberCardImage
 import java.io.File
 import kotlin.math.abs
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun CardImageViewer(
@@ -84,47 +79,42 @@ fun CardImageViewer(
         backFile != null -> ImageSlot.BACK
         else -> ImageSlot.FRONT
     }
-    var side by remember(startSide) { mutableStateOf(startSide) }
     var showOriginal by remember(startSide) { mutableStateOf(false) }
-    val file = if (side == ImageSlot.FRONT) frontFile else backFile
-    val crop = if (side == ImageSlot.FRONT) frontCrop else backCrop
+    // 两面都提前解码（参数固定，翻面时不会重新解码）：转起来那一刻新图已经就位，
+    // 不会在侧立位置停下来等。两张 2048 的图常驻约 20-30MB，换一次连贯的翻转。
+    val frontSideImage = rememberCardImage(
+        frontFile,
+        maxEdge = 2048,
+        crop = if (showOriginal) null else frontCrop
+    )
+    val backSideImage = rememberCardImage(
+        backFile,
+        maxEdge = 2048,
+        crop = if (showOriginal) null else backCrop
+    )
+    val gestureScope = rememberCoroutineScope()
+    // 0 正对正面、180 正对背面：翻面就是一次连续的 0↔180 旋转，越过 90°（侧立看不见）
+    // 的瞬间换图，背面自身再转 180° 抵消镜像，所以中途不停顿也不会看到反着的图
+    val flipAngle = remember { Animatable(if (startSide == ImageSlot.BACK) 180f else 0f) }
+    // 只在越过侧立时重组一次：角度本身在 graphicsLayer 里读，逐帧重组整个预览太浪费
+    val backVisible by remember { derivedStateOf { flipAngle.value > 90f } }
+    val image = if (backVisible) backSideImage else frontSideImage
+    val crop = if (backVisible) backCrop else frontCrop
     val hasCrop = crop != null
     val canSwitchSide = frontFile != null && backFile != null
-    val sideLabel = if (side == ImageSlot.FRONT) "正面" else "背面"
+    val sideLabel = if (backVisible) "背面" else "正面"
     val versionLabel = when {
         showOriginal -> "原图"
         hasCrop -> "裁切后"
         else -> "照片"
     }
-    val image = rememberCardImage(
-        file,
-        maxEdge = 2048,
-        crop = if (showOriginal) null else crop
-    )
-    var scale by remember(side, showOriginal) { mutableFloatStateOf(1f) }
-    var offset by remember(side, showOriginal) { mutableStateOf(Offset.Zero) }
-    val gestureScope = rememberCoroutineScope()
-    // 左右滑动翻面用的旋转角：0 正对镜头，±90 侧立（看不见）
-    val flipAngle = remember { Animatable(0f) }
-    // 换面的瞬间新一面还在解码，翻到一半会闪进度圈，等它就位再转回正面
-    var imageReady by remember { mutableStateOf(false) }
-    LaunchedEffect(image) { imageReady = image != null }
-    // 翻面动画放在组合作用域里跑：手势所在的 awaitEachGesture 是受限挂起作用域，
-    // 里面不能直接调 withTimeoutOrNull / snapshotFlow
-    var flipRequest by remember { mutableStateOf(0) }
-    var flipSign by remember { mutableStateOf(1f) }
-    var flipping by remember { mutableStateOf(false) }
-    LaunchedEffect(flipRequest) {
-        if (flipRequest == 0) return@LaunchedEffect
-        flipping = true
-        flipAngle.animateTo(flipSign * 90f, tween(140))
-        imageReady = false
-        side = if (side == ImageSlot.FRONT) ImageSlot.BACK else ImageSlot.FRONT
-        flipAngle.snapTo(-flipSign * 90f)
-        // 新一面还在解码时先停在侧立，免得转到一半闪进度圈，最多等 500ms
-        withTimeoutOrNull(500) { snapshotFlow { imageReady }.first { it } }
-        flipAngle.animateTo(0f, tween(170))
-        flipping = false
+    var scale by remember(backVisible, showOriginal) { mutableFloatStateOf(1f) }
+    var offset by remember(backVisible, showOriginal) { mutableStateOf(Offset.Zero) }
+    val flipSpec = tween<Float>(260, easing = FastOutSlowInEasing)
+    fun flipTo(target: Float) {
+        gestureScope.launch {
+            flipAngle.animateTo(target.coerceIn(0f, 180f), flipSpec)
+        }
     }
 
     Dialog(
@@ -146,10 +136,12 @@ fun CardImageViewer(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(side, showOriginal) {
+                    .pointerInput(showOriginal, canSwitchSide) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
                             val slop = viewConfiguration.touchSlop
+                            val dragWidth = size.width.toFloat().coerceAtLeast(1f)
+                            val baseAngle = flipAngle.value
                             var pinch = false
                             var flipDrag = false
                             var totalX = 0f
@@ -186,27 +178,31 @@ fun CardImageViewer(
                                     totalX += panChange.x
                                     if (!flipDrag && canSwitchSide && abs(totalX) > slop) {
                                         flipDrag = true
+                                        gestureScope.launch { flipAngle.snapTo(baseAngle) }
                                     }
-                                    if (flipDrag && !flipping) {
+                                    if (flipDrag) {
                                         event.changes.forEach { if (!it.isConsumed) it.consume() }
-                                        val width = size.width.toFloat().coerceAtLeast(1f)
-                                        // 滑过约 0.4 个屏宽就转满 90°，再多也停在侧立位置
-                                        val target = (totalX / width * 220f).coerceIn(-90f, 90f)
-                                        gestureScope.launch { flipAngle.snapTo(target) }
+                                        // 手指往左滑，背面转过来：滑过 0.6 个屏宽走完 180°，
+                                        // 卡片真的跟着手指转，转到一半就能看到背图
+                                        val next = (baseAngle - totalX / dragWidth * 300f)
+                                            .coerceIn(0f, 180f)
+                                        gestureScope.launch { flipAngle.snapTo(next) }
                                     }
                                 }
                             } while (event.changes.any { it.pressed })
 
-                            if (flipDrag && !flipping) {
-                                val width = size.width.toFloat().coerceAtLeast(1f)
-                                if (abs(totalX) >= width * 0.16f) {
-                                    // 0 → ±90 把当前这面转没，换面后从另半边 90 转回正对，
-                                    // 全程只露正面，镜像背图不会出现
-                                    flipSign = if (totalX < 0f) -1f else 1f
-                                    flipRequest += 1
-                                } else {
-                                    gestureScope.launch { flipAngle.animateTo(0f, tween(150)) }
-                                }
+                            // 松手时：转过侧立、或者干脆划出一段距离（随手快划），都翻过去；
+                            // 只轻轻蹭一下才退回原面。拖到一半松手也符合直觉，不会"甩一下原地不动"
+                            if (flipDrag) {
+                                val committed = flipAngle.value >= 90f ||
+                                    abs(totalX) >= dragWidth * 0.14f
+                                flipTo(
+                                    if (committed) {
+                                        if (baseAngle < 90f) 180f else 0f
+                                    } else {
+                                        baseAngle
+                                    }
+                                )
                             }
                         }
                     },
@@ -229,6 +225,8 @@ fun CardImageViewer(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
+                                    // 越过侧立后是背面反着朝外，自身再转 180° 才不是镜像
+                                    rotationY = if (backVisible) 180f else 0f
                                     scaleX = scale
                                     scaleY = scale
                                     translationX = offset.x
@@ -299,16 +297,16 @@ fun CardImageViewer(
                 if (canSwitchSide) {
                     ViewerToggle(
                         text = "正面",
-                        selected = side == ImageSlot.FRONT,
+                        selected = !backVisible,
                         testTag = "card_viewer_front",
-                        onClick = { side = ImageSlot.FRONT }
+                        onClick = { flipTo(0f) }
                     )
                     Spacer(Modifier.width(4.dp))
                     ViewerToggle(
                         text = "背面",
-                        selected = side == ImageSlot.BACK,
+                        selected = backVisible,
                         testTag = "card_viewer_back",
-                        onClick = { side = ImageSlot.BACK }
+                        onClick = { flipTo(180f) }
                     )
                     Spacer(Modifier.width(4.dp))
                 }

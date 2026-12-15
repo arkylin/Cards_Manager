@@ -237,11 +237,15 @@ class WalletBackupImporter(
             val finalImages = plan.cards
                 .flatMap { listOfNotNull(it.frontImage, it.backImage) }
                 .toSet()
-            existing
-                .flatMap { listOfNotNull(it.frontImage, it.backImage) }
-                .toSet()
-                .minus(finalImages)
-                .forEach { paths.imageFile(it).delete() }
+            // 备份里确有图片缺失时不清理旧图：那些卡片并没有真的被新内容替换掉，
+            // 删掉本机原图相当于把用户照片一起清了
+            if (parsed.missingImages == 0) {
+                existing
+                    .flatMap { listOfNotNull(it.frontImage, it.backImage) }
+                    .toSet()
+                    .minus(finalImages)
+                    .forEach { paths.imageFile(it).delete() }
+            }
 
             BackupImportOutcome.Success(
                 cards = plan.cards,
@@ -293,8 +297,11 @@ class WalletBackupImporter(
                     continue
                 }
 
+                // 有些打包工具（Windows 资源管理器、7-Zip 的某些模式）用反斜杠写目录分隔符，
+                // 只认 "images/" 会把所有图片判成缺失，紧接着的清理还会把本机原图一起删掉
+                val entryPath = entry.name.replace('\\', '/')
                 when {
-                    entry.name == "cards.json" -> {
+                    entryPath == "cards.json" -> {
                         if (cardsJson != null) {
                             throw BackupImportException("备份包含重复的 cards.json")
                         }
@@ -305,8 +312,8 @@ class WalletBackupImporter(
                         )
                     }
 
-                    entry.name.startsWith("images/") -> {
-                        val archiveName = entry.name.removePrefix("images/")
+                    entryPath.startsWith("images/") -> {
+                        val archiveName = entryPath.removePrefix("images/")
                         if (WalletArchiveRules.isSafeFileComponent(archiveName) &&
                             WalletArchiveRules.imageExtension(archiveName) != null &&
                             !stagedImages.containsKey(archiveName)
