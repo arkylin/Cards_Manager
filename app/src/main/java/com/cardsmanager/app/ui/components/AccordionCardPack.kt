@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,6 +93,10 @@ fun AccordionCardPack(
         onExpandedChange(id)
     }
 
+    // 拖动手势的 pointerInput 只以 card.id 为 key，闭包会一直持有建立那一刻的 selectedId；
+    // 拖动展开的卡片时那还是 null，落位就会按折叠高度算中心、整体偏上。用 State 让它读到当前值
+    val currentSelectedId = rememberUpdatedState(selectedId)
+
     // 拖动期间不改动列表，松手时按最近的中心点决定落位，避免布局跳动
     fun finishDrag(id: String, peekPx: Float) {
         val snapshot = frozenBounds ?: itemBounds
@@ -102,13 +107,13 @@ fun AccordionCardPack(
         dragOffset = 0f
         frozenBounds = null
         if (anchor == null || fromIndex < 0) return
-        // 被拖的卡已经撑成整卡，用整高中心才符合手指所在的位置
-        val targetCenter = visibleCenter(anchor, peekPx, expanded = false) + offset
+        // 被拖的卡拖动时一定撑成整卡；冻结的是拖动前的高度，展开过的卡要按整高算中心
+        val targetCenter = visibleCenter(anchor, peekPx, expanded = id == currentSelectedId.value) + offset
         var target = fromIndex
         var best = Float.MAX_VALUE
         cards.forEachIndexed { index, other ->
             val bounds = snapshot[other.id] ?: itemBounds[other.id] ?: return@forEachIndexed
-            val center = visibleCenter(bounds, peekPx, expanded = other.id == selectedId)
+            val center = visibleCenter(bounds, peekPx, expanded = other.id == currentSelectedId.value)
             val distance = abs(center - targetCenter)
             if (distance < best) {
                 best = distance
@@ -198,7 +203,8 @@ fun AccordionCardPack(
                             } else {
                                 null
                             },
-                            dragHandle = if (stacked && !expanded) {
+                            // 堆叠状态下任何一张卡都能长按拖动排序，包括展开的那张
+                            dragHandle = if (stacked) {
                                 Modifier.pointerInput(card.id) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {

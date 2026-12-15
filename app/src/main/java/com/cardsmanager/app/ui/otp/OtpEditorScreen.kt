@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -108,7 +109,10 @@ fun OtpEditorScreen(
     WalletBackdrop(
         backdropActive = !formScrollState.isScrollInProgress,
         overlay = {
-            ScrollEdgeScrim(Modifier.align(Alignment.TopCenter))
+            // 上层遮罩盖住状态栏高度，滚动内容从它下面穿过，状态栏和工具栏连成一片
+            ScrollEdgeScrim(
+                Modifier.align(Alignment.TopCenter).statusBarsPadding()
+            )
             WalletToolbar(
                 onBack = onBack,
                 title = toolbarTitle,
@@ -118,6 +122,7 @@ fun OtpEditorScreen(
                 actionTestTag = "otp_save",
                 modifier = Modifier
                     .align(Alignment.TopCenter)
+                    .statusBarsPadding()
                     .padding(horizontal = WalletSpacing.lg)
             )
         }

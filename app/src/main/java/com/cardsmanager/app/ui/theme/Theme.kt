@@ -11,6 +11,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
@@ -103,6 +104,27 @@ fun CardsManagerTheme(
             ),
             content = content
         )
+    }
+}
+
+/**
+ * 相机、裁切、扫码这类深色全屏页：系统栏区域铺的是深色，图标必须翻成浅色，
+ * 否则浅色图标压在浅色底/深色图标压在黑底上都看不清。离开时恢复主题设定。
+ */
+@Composable
+fun ForceLightSystemBarIcons() {
+    val view = LocalView.current
+    val dark = LocalWalletColors.current.dark
+    if (view.isInEditMode) return
+    DisposableEffect(view) {
+        val activity = view.context.findActivity()
+        val controller = activity?.let { WindowCompat.getInsetsController(it.window, view) }
+        controller?.isAppearanceLightStatusBars = false
+        controller?.isAppearanceLightNavigationBars = false
+        onDispose {
+            controller?.isAppearanceLightStatusBars = !dark
+            controller?.isAppearanceLightNavigationBars = !dark
+        }
     }
 }
 

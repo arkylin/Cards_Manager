@@ -1,10 +1,15 @@
 package com.cardsmanager.app.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -28,7 +33,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +63,10 @@ import com.cardsmanager.app.model.CropQuad
 import com.cardsmanager.app.model.ImageSlot
 import com.cardsmanager.app.ui.util.rememberCardImage
 import java.io.File
+import kotlin.math.abs
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun CardImageViewer(
@@ -88,6 +103,29 @@ fun CardImageViewer(
     )
     var scale by remember(side, showOriginal) { mutableFloatStateOf(1f) }
     var offset by remember(side, showOriginal) { mutableStateOf(Offset.Zero) }
+    val gestureScope = rememberCoroutineScope()
+    // 左右滑动翻面用的旋转角：0 正对镜头，±90 侧立（看不见）
+    val flipAngle = remember { Animatable(0f) }
+    // 换面的瞬间新一面还在解码，翻到一半会闪进度圈，等它就位再转回正面
+    var imageReady by remember { mutableStateOf(false) }
+    LaunchedEffect(image) { imageReady = image != null }
+    // 翻面动画放在组合作用域里跑：手势所在的 awaitEachGesture 是受限挂起作用域，
+    // 里面不能直接调 withTimeoutOrNull / snapshotFlow
+    var flipRequest by remember { mutableStateOf(0) }
+    var flipSign by remember { mutableStateOf(1f) }
+    var flipping by remember { mutableStateOf(false) }
+    LaunchedEffect(flipRequest) {
+        if (flipRequest == 0) return@LaunchedEffect
+        flipping = true
+        flipAngle.animateTo(flipSign * 90f, tween(140))
+        imageReady = false
+        side = if (side == ImageSlot.FRONT) ImageSlot.BACK else ImageSlot.FRONT
+        flipAngle.snapTo(-flipSign * 90f)
+        // 新一面还在解码时先停在侧立，免得转到一半闪进度圈，最多等 500ms
+        withTimeoutOrNull(500) { snapshotFlow { imageReady }.first { it } }
+        flipAngle.animateTo(0f, tween(170))
+        flipping = false
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -104,45 +142,105 @@ fun CardImageViewer(
         ) {
             val viewWidth = constraints.maxWidth.toFloat()
             val viewHeight = constraints.maxHeight.toFloat()
+            // 手势层不参与 3D 旋转：翻到侧立时命中区会被压成一条线，手势挂在旋转层里会丢事件
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(side, showOriginal) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            val nextScale = (scale * zoom).coerceIn(1f, 4f)
-                            scale = nextScale
-                            if (nextScale <= 1.001f) {
-                                offset = Offset.Zero
-                            } else {
-                                val maxX = (nextScale - 1f) * viewWidth / 2f
-                                val maxY = (nextScale - 1f) * viewHeight / 2f
-                                offset = Offset(
-                                    (offset.x + pan.x).coerceIn(-maxX, maxX),
-                                    (offset.y + pan.y).coerceIn(-maxY, maxY)
-                                )
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            val slop = viewConfiguration.touchSlop
+                            var pinch = false
+                            var flipDrag = false
+                            var totalX = 0f
+                            do {
+                                val event = awaitPointerEvent()
+                                if (event.changes.count { it.pressed } >= 2) pinch = true
+                                val zoomChange = event.calculateZoom()
+                                val panChange = event.calculatePan()
+                                if (pinch) {
+                                    // 双指优先：缩放加平移，此时不参与翻面
+                                    event.changes.forEach { if (!it.isConsumed) it.consume() }
+                                    val nextScale = (scale * zoomChange).coerceIn(1f, 4f)
+                                    scale = nextScale
+                                    if (nextScale <= 1.001f) {
+                                        offset = Offset.Zero
+                                    } else {
+                                        val maxX = (nextScale - 1f) * viewWidth / 2f
+                                        val maxY = (nextScale - 1f) * viewHeight / 2f
+                                        offset = Offset(
+                                            (offset.x + panChange.x).coerceIn(-maxX, maxX),
+                                            (offset.y + panChange.y).coerceIn(-maxY, maxY)
+                                        )
+                                    }
+                                } else if (scale > 1.001f) {
+                                    // 放大后单指是拖动图片，不翻面
+                                    event.changes.forEach { if (!it.isConsumed) it.consume() }
+                                    val maxX = (scale - 1f) * viewWidth / 2f
+                                    val maxY = (scale - 1f) * viewHeight / 2f
+                                    offset = Offset(
+                                        (offset.x + panChange.x).coerceIn(-maxX, maxX),
+                                        (offset.y + panChange.y).coerceIn(-maxY, maxY)
+                                    )
+                                } else {
+                                    totalX += panChange.x
+                                    if (!flipDrag && canSwitchSide && abs(totalX) > slop) {
+                                        flipDrag = true
+                                    }
+                                    if (flipDrag && !flipping) {
+                                        event.changes.forEach { if (!it.isConsumed) it.consume() }
+                                        val width = size.width.toFloat().coerceAtLeast(1f)
+                                        // 滑过约 0.4 个屏宽就转满 90°，再多也停在侧立位置
+                                        val target = (totalX / width * 220f).coerceIn(-90f, 90f)
+                                        gestureScope.launch { flipAngle.snapTo(target) }
+                                    }
+                                }
+                            } while (event.changes.any { it.pressed })
+
+                            if (flipDrag && !flipping) {
+                                val width = size.width.toFloat().coerceAtLeast(1f)
+                                if (abs(totalX) >= width * 0.16f) {
+                                    // 0 → ±90 把当前这面转没，换面后从另半边 90 转回正对，
+                                    // 全程只露正面，镜像背图不会出现
+                                    flipSign = if (totalX < 0f) -1f else 1f
+                                    flipRequest += 1
+                                } else {
+                                    gestureScope.launch { flipAngle.animateTo(0f, tween(150)) }
+                                }
                             }
                         }
                     },
                 contentAlignment = Alignment.Center
             ) {
-                if (image != null) {
-                    Image(
-                        bitmap = image,
-                        contentDescription = "$sideLabel$versionLabel",
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                                translationX = offset.x
-                                translationY = offset.y
-                            }
-                            .testTag("card_viewer_image"),
-                        contentScale = ContentScale.Fit,
-                        filterQuality = FilterQuality.High
-                    )
-                } else {
-                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            rotationY = flipAngle.value
+                            // 比默认 8dp 稍远一点，翻面时边缘的透视变形不会太夸张
+                            cameraDistance = 16f * density
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (image != null) {
+                        Image(
+                            bitmap = image,
+                            contentDescription = "$sideLabel$versionLabel",
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                    translationX = offset.x
+                                    translationY = offset.y
+                                }
+                                .testTag("card_viewer_image"),
+                            contentScale = ContentScale.Fit,
+                            filterQuality = FilterQuality.High
+                        )
+                    } else {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
+                    }
                 }
             }
 
@@ -185,9 +283,17 @@ fun CardImageViewer(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "$sideLabel · $versionLabel",
+                        // 翻面的手势提示放这里：这个 Dialog 不跟系统栏内缩，
+                        // 贴底的一行会被窗口多出来的底部区域挤到屏幕外
+                        text = if (canSwitchSide) {
+                            "$sideLabel · $versionLabel · 左右滑动翻面"
+                        } else {
+                            "$sideLabel · $versionLabel"
+                        },
                         color = Color.White.copy(alpha = 0.62f),
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (canSwitchSide) {

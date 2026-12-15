@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -69,6 +71,7 @@ import com.cardsmanager.app.model.CropQuad
 import com.cardsmanager.app.scan.CardQuadDetector
 import com.cardsmanager.app.scan.GrayImages
 import com.cardsmanager.app.scan.QuadGeometry
+import com.cardsmanager.app.ui.theme.ForceLightSystemBarIcons
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -314,6 +317,8 @@ private fun CameraContent(
         }
     }
 
+    // 深色全屏页：预览铺到状态栏底下，系统栏图标切成浅色，状态栏才算真正沉浸
+    ForceLightSystemBarIcons()
     BoxWithConstraints(Modifier.fillMaxSize().background(CameraBackground)) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
 
@@ -337,12 +342,12 @@ private fun CameraContent(
                     session.imageCapture?.flashMode =
                         if (next) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
                 },
-                modifier = Modifier.align(Alignment.TopCenter)
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
             )
             CameraShutterBar(
                 capturing = capturing,
                 onCapture = ::takePhoto,
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
             )
         } else {
             CameraErrorState(

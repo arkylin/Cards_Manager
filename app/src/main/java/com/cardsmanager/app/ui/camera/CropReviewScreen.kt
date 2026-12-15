@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,6 +72,7 @@ import com.cardsmanager.app.model.CropPoint
 import com.cardsmanager.app.model.CropQuad
 import com.cardsmanager.app.scan.CardQuadDetector
 import com.cardsmanager.app.scan.GrayImages
+import com.cardsmanager.app.ui.theme.ForceLightSystemBarIcons
 import com.cardsmanager.app.ui.util.decodeCardBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -147,6 +150,8 @@ fun CropReviewScreen(
         }
     }
 
+    // 深色全屏页：底色铺到状态栏底下，图标翻成浅色
+    ForceLightSystemBarIcons()
     Box(
         Modifier
             .fillMaxSize()
@@ -156,6 +161,8 @@ fun CropReviewScreen(
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .padding(top = 68.dp, bottom = 104.dp)
                 .padding(horizontal = 12.dp)
                 .clipToBounds()
@@ -298,6 +305,7 @@ fun CropReviewScreen(
         Row(
             Modifier
                 .fillMaxWidth()
+                .statusBarsPadding()
                 .height(68.dp)
                 .background(CropBar)
                 .padding(horizontal = 8.dp),
@@ -353,6 +361,7 @@ fun CropReviewScreen(
                 fontSize = 12.sp,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
+                    .statusBarsPadding()
                     .padding(top = 76.dp, start = 24.dp, end = 24.dp)
             )
         }
@@ -361,6 +370,7 @@ fun CropReviewScreen(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .background(CropBar)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),

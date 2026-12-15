@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -81,6 +82,7 @@ fun OtpScreen(
         overlay = {
             Row(
                 Modifier.align(Alignment.TopEnd)
+                    .statusBarsPadding()
                     .padding(end = WalletSpacing.lg, top = WalletSpacing.lg),
                 horizontalArrangement = Arrangement.spacedBy(WalletSpacing.xs)
             ) {
@@ -99,7 +101,7 @@ fun OtpScreen(
             }
         }
     ) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
             OtpHeader(accountCount = accounts.size)
             when {
                 loading -> LoadingOtp(Modifier.fillMaxWidth().weight(1f))

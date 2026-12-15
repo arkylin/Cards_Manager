@@ -31,7 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -220,7 +220,9 @@ private fun WalletRoot(settings: SettingsStore) {
                     )
                 }
             }
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+            // 只给系统导航栏留位：状态栏交给各页面自己处理，
+            // 相机、裁切这类深色页才能铺到状态栏底下
+            .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
         when {
             !bootstrapDone -> BootstrapScreen(settings.themeStyle.toLauncherIcon())
@@ -294,7 +296,10 @@ private fun BootstrapScreen(icon: LauncherIcon) {
     val colors = LocalWalletColors.current
     WalletBackdrop {
         Column(
-            modifier = Modifier.fillMaxSize().padding(WalletSpacing.xxl),
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(WalletSpacing.xxl),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {

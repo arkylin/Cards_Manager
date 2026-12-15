@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
@@ -63,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.model.ImageSlot
+import com.cardsmanager.app.ui.theme.CardPalette
 import com.cardsmanager.app.ui.theme.WalletDimens
 import com.cardsmanager.app.ui.theme.palette
 import com.cardsmanager.app.ui.theme.rememberReduceMotion
@@ -239,13 +242,6 @@ fun WalletCardFace(
                     hasMedia -> "查看大图"
                     else -> "卡片"
                 },
-                onLongClickLabel = "查看大图",
-                onLongClick = {
-                    if (expanded && hasMedia) {
-                        viewerSide = if (backVisible) ImageSlot.BACK else ImageSlot.FRONT
-                        showViewer = true
-                    }
-                },
                 onClick = {
                     // 点一下打开，再点一下合上；平铺模式没有合上这回事，轻点仍然看大图
                     when {
@@ -265,8 +261,8 @@ fun WalletCardFace(
                 contentDescription = when {
                     !expanded -> "卡片 ${card.name}，轻点置顶，长按拖动排序"
                     collapseOnTap ->
-                        "卡片 ${card.name}，左右滑动切换正反面，轻点收起，长按查看大图"
-                    else -> "卡片 ${card.name}，左右滑动切换正反面，轻点查看大图"
+                        "卡片 ${card.name}，左右滑动切换正反面，轻点收起，长按拖动排序"
+                    else -> "卡片 ${card.name}，左右滑动切换正反面，长按拖动排序"
                 }
                 stateDescription = if (backVisible) "背面" else "正面"
             }
@@ -356,41 +352,34 @@ fun WalletCardFace(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
-            Box(
+            // 右上角两个按钮：放大镜看完整照片，铅笔进编辑。
+            // 长按不再打开大图，留给拖动排序。
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 10.dp, end = 10.dp)
-                    .size(48.dp)
-                    .testTag("card_edit")
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = "编辑卡片",
-                        onClick = onEdit
-                    )
-                    .semantics { contentDescription = "编辑卡片" },
-                contentAlignment = Alignment.Center
+                    .padding(top = 10.dp, end = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    Modifier
-                        .size(36.dp)
-                        .background(
-                            if (palette.isLight) {
-                                Color.White.copy(alpha = 0.84f)
-                            } else {
-                                Color.Black.copy(alpha = 0.46f)
-                            },
-                            CircleShape
-                        )
-                        .border(WalletDimens.hairline, palette.border, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Rounded.Edit,
-                        contentDescription = null,
-                        tint = palette.onCard,
-                        modifier = Modifier.size(18.dp)
+                if (hasMedia) {
+                    CardCornerButton(
+                        icon = Icons.Rounded.ZoomIn,
+                        label = "查看完整照片",
+                        testTag = "card_view_image",
+                        palette = palette,
+                        onClick = {
+                            viewerSide = if (backVisible) ImageSlot.BACK else ImageSlot.FRONT
+                            showViewer = true
+                        }
                     )
                 }
+                CardCornerButton(
+                    icon = Icons.Rounded.Edit,
+                    label = "编辑卡片",
+                    testTag = "card_edit",
+                    palette = palette,
+                    onClick = onEdit
+                )
             }
         }
         if (showViewer) {
@@ -434,7 +423,7 @@ private fun CardFront(
             Column(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 20.dp, top = 12.dp, end = 76.dp),
+                    .padding(start = 20.dp, top = 12.dp, end = 104.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
@@ -615,6 +604,47 @@ private fun CardBarcodeBack(card: CardRecord, imageFile: (String?) -> File?) {
                 )
                 Spacer(Modifier.size(12.dp))
             }
+        }
+    }
+}
+
+/** 卡面右上角的圆形小按钮：48dp 触控区套 36dp 圆底，放大镜和铅笔共用同一套视觉。 */
+@Composable
+private fun CardCornerButton(
+    icon: ImageVector,
+    label: String,
+    testTag: String,
+    palette: CardPalette,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .testTag(testTag)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier
+                .size(36.dp)
+                .background(
+                    if (palette.isLight) {
+                        Color.White.copy(alpha = 0.84f)
+                    } else {
+                        Color.Black.copy(alpha = 0.46f)
+                    },
+                    CircleShape
+                )
+                .border(WalletDimens.hairline, palette.border, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = palette.onCard,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
@@ -83,6 +84,7 @@ fun HomeScreen(
         overlay = {
             Row(
                 Modifier.align(Alignment.TopEnd)
+                    .statusBarsPadding()
                     .padding(end = WalletSpacing.lg, top = WalletSpacing.lg),
                 horizontalArrangement = Arrangement.spacedBy(WalletSpacing.xs)
             ) {
@@ -101,7 +103,7 @@ fun HomeScreen(
             }
         }
     ) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
             HomeHeader(
                 cardCount = cards.size
             )

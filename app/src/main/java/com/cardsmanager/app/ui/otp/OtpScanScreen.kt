@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -56,6 +58,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.cardsmanager.app.scan.GrayImages
 import com.cardsmanager.app.scan.QrTextDecoder
+import com.cardsmanager.app.ui.theme.ForceLightSystemBarIcons
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -163,6 +166,7 @@ fun OtpScanScreen(
         }
     }
 
+    ForceLightSystemBarIcons()
     BoxWithConstraints(Modifier.fillMaxSize().background(ScanBackground)) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
 
@@ -199,6 +203,7 @@ fun OtpScanScreen(
         Box(
             Modifier
                 .align(Alignment.TopEnd)
+                .statusBarsPadding()
                 .padding(top = 12.dp, end = 12.dp)
                 .size(48.dp)
                 .background(Color.Black.copy(alpha = 0.4f), CircleShape)
@@ -222,6 +227,7 @@ fun OtpScanScreen(
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
                 .padding(bottom = 48.dp, start = 32.dp, end = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
