@@ -23,9 +23,9 @@
 | --- | --- | --- |
 | <img src="screenshots/home.png" width="220" alt="卡包首页：未置顶只剩卡面切片"> | <img src="screenshots/flip-barcode.png" width="220" alt="卡面背面与条码"> | <img src="screenshots/otp.png" width="220" alt="本机生成 TOTP 验证码"> |
 
-| 裁切放大镜 | 设置与更新源 |
+| 裁切放大镜 | 六套风格与应用图标 |
 | --- | --- |
-| <img src="screenshots/crop-loupe.png" width="220" alt="裁切页拖动角点时的放大镜"> | <img src="screenshots/settings.png" width="220" alt="设置页数据与更新源"> |
+| <img src="screenshots/crop-loupe.png" width="220" alt="裁切页拖动角点时的放大镜"> | <img src="screenshots/settings.png" width="220" alt="设置页：经典 / 极简 / 暖调 / 海盐 / 森野 / 樱粉六套风格与各自图标"> |
 
 | 置顶后完整展开 | 排序设置 |
 | --- | --- |
