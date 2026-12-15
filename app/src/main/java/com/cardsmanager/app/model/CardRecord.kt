@@ -10,6 +10,8 @@ data class CardRecord(
     val barcodeFormat: String? = null,
     val holder: String? = null,
     val validUntil: String? = null,
+    /** 发卡行 / 票据发行方 / 签发机构，按 [category] 的叫法不同。 */
+    val issuer: String? = null,
     val notes: String? = null,
     val theme: CardTheme = CardTheme.PORCELAIN,
     val frontImage: String? = null,

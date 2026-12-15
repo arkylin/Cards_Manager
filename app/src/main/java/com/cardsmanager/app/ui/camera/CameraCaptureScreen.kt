@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.cardsmanager.app.model.CropPoint
 import com.cardsmanager.app.model.CropQuad
 import com.cardsmanager.app.scan.CardQuadDetector
 import com.cardsmanager.app.scan.GrayImages
@@ -84,6 +85,35 @@ private val CameraScrim = Color(0xB8000000)
 
 private const val ANALYSIS_INTERVAL_MS = 160L
 private const val ANALYSIS_MAX_EDGE = 360
+
+// 框线：亮度过关的门槛、触发色度图补检的信心阈值、连续失配多少次才清除
+private const val LIVE_QUAD_MIN_CONFIDENCE = 0.50f
+private const val CHROMA_RETRY_CONFIDENCE = 0.74f
+private const val QUAD_MISS_LIMIT = 3
+
+// 平滑系数与抖动阈值：位移小于阈值就不更新，省掉亚像素级别的来回抖
+private const val QUAD_SMOOTH_ALPHA = 0.45f
+private const val QUAD_JITTER = 0.002f
+
+/** 把新四角往旧四角方向插值，整体位移小于抖动阈值时保持旧框不动。 */
+private fun smoothQuad(previous: CropQuad?, next: CropQuad): CropQuad {
+    if (previous == null) return next
+    val pairs = listOf(
+        previous.topLeft to next.topLeft,
+        previous.topRight to next.topRight,
+        previous.bottomRight to next.bottomRight,
+        previous.bottomLeft to next.bottomLeft
+    )
+    var moved = 0f
+    val blended = pairs.map { (old, target) ->
+        val x = old.x + (target.x - old.x) * QUAD_SMOOTH_ALPHA
+        val y = old.y + (target.y - old.y) * QUAD_SMOOTH_ALPHA
+        moved = maxOf(moved, abs(x - old.x), abs(y - old.y))
+        CropPoint(x, y)
+    }
+    if (moved < QUAD_JITTER) return previous
+    return CropQuad(blended[0], blended[1], blended[2], blended[3])
+}
 
 private data class CameraError(
     val title: String,
@@ -226,6 +256,10 @@ private fun CameraContent(
                 }
 
                 var lastAnalysisAt = 0L
+                // 检测结果逐帧会抖，框线跟着一起抖；做一次低通：命中就往新位置靠，
+                // 失配要攒够几次才清除，避免边缘一角短暂丢失时框线闪没
+                var smoothedQuad: CropQuad? = null
+                var quadMisses = 0
                 imageAnalysis.setAnalyzer(analysisExecutor) { proxy ->
                     try {
                         if (session.alive.get()) {
@@ -233,13 +267,33 @@ private fun CameraContent(
                             if (now - lastAnalysisAt >= ANALYSIS_INTERVAL_MS) {
                                 lastAnalysisAt = now
                                 val gray = GrayImages.fromYPlane(proxy, ANALYSIS_MAX_EDGE)
-                                val detected = CardQuadDetector.detect(gray)
+                                var detected = CardQuadDetector.detect(gray)
+                                // 亮度图分不出边界时（白卡放浅色台面、深卡放深色桌面）
+                                // 再用色度图检一遍，取信心更高的那个
+                                if ((detected?.confidence ?: 0f) < CHROMA_RETRY_CONFIDENCE) {
+                                    val chroma = GrayImages.chromaPlane(proxy, ANALYSIS_MAX_EDGE)
+                                    if (chroma != null) {
+                                        val alt = CardQuadDetector.detect(chroma)
+                                        if ((alt?.confidence ?: 0f) > (detected?.confidence ?: 0f)) {
+                                            detected = alt
+                                        }
+                                    }
+                                }
+                                val found = detected
+                                    ?.takeIf { it.confidence >= LIVE_QUAD_MIN_CONFIDENCE }
+                                    ?.quad
+                                    ?.takeIf { abs(it.signedArea()) in 0.06f..0.80f }
+                                if (found == null) {
+                                    quadMisses++
+                                    if (quadMisses >= QUAD_MISS_LIMIT) smoothedQuad = null
+                                } else {
+                                    quadMisses = 0
+                                    smoothedQuad = smoothQuad(smoothedQuad, found)
+                                }
+                                val nextQuad = smoothedQuad
                                 mainExecutor.execute {
                                     if (session.alive.get()) {
-                                        liveQuad = detected
-                                            ?.takeIf { it.confidence >= 0.55f }
-                                            ?.quad
-                                            ?.takeIf { abs(it.signedArea()) in 0.06f..0.80f }
+                                        liveQuad = nextQuad
                                         frameWidth = gray.width
                                         frameHeight = gray.height
                                     }

@@ -83,4 +83,33 @@ class CardTextParserTest {
         val joined = CardTextParser.parse(listOf("林小满林小满"))
         assertEquals("林小满", joined.names.first().value)
     }
+
+    @Test
+    fun bankLineIsOfferedAsIssuer() {
+        val result = CardTextParser.parse(
+            listOf("招商银行", "6222 0202 0000 1234", "有效期至 2029-09")
+        )
+
+        assertEquals("招商银行", result.issuers.first().value)
+        assertTrue(result.issuers.none { it.value == "6222 0202 0000 1234" })
+    }
+
+    @Test
+    fun ticketOperatorIsOfferedAsIssuer() {
+        val result = CardTextParser.parse(listOf("城市地铁运营公司", "票号 3301 0012 3456"))
+
+        assertEquals("城市地铁运营公司", result.issuers.first().value)
+    }
+
+    @Test
+    fun creditCardAndDebitCardLabelsAreOfferedAsCategory() {
+        val credit = CardTextParser.parse(listOf("招商银行 信用卡", "6225 8801 0000 1234"))
+        assertEquals("信用卡", credit.categories.first().value)
+
+        val debit = CardTextParser.parse(listOf("储蓄卡", "6214 8301 0000 1234"))
+        assertEquals("储蓄卡", debit.categories.first().value)
+
+        val plain = CardTextParser.parse(listOf("会员号 0012 3456 7890"))
+        assertTrue(plain.categories.isEmpty())
+    }
 }

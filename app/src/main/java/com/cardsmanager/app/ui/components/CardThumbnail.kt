@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CardMembership
 import androidx.compose.material.icons.rounded.ConfirmationNumber
@@ -28,6 +29,8 @@ internal val CardCategory.icon: ImageVector
         CardCategory.MEMBERSHIP -> Icons.Rounded.CardMembership
         CardCategory.TICKET -> Icons.Rounded.ConfirmationNumber
         CardCategory.PAYMENT -> Icons.Rounded.CreditCard
+        CardCategory.CREDIT -> Icons.Rounded.CreditCard
+        CardCategory.DEBIT -> Icons.Rounded.AccountBalanceWallet
         CardCategory.ID -> Icons.Rounded.Badge
         CardCategory.OTHER -> Icons.Rounded.Style
     }

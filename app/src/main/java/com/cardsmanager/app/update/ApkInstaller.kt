@@ -64,6 +64,13 @@ class ApkInstaller(private val context: Context) {
         }
     }
 
+    /**
+     * 已经下载完、只是用户在系统安装器上取消掉的包。重试更新时直接复用它拉起安装，
+     * 不必再等一次几十兆的下载。半截文件不会被 verifyDownload 留下，这里只兜底空文件。
+     */
+    fun existingDownload(fileName: String): File? =
+        File(context.cacheDir, fileName).takeIf { isReusableDownload(it) }
+
     fun canInstallPackages(): Boolean = context.packageManager.canRequestPackageInstalls()
 
     fun openInstallPermissionSettings() {
@@ -97,10 +104,20 @@ class ApkInstaller(private val context: Context) {
     companion object {
         private const val APK_PREFIX = "CardsManager-"
 
+        /** 一份完整安装包至少几十兆；小于 1MB 的文件只可能是残留，不能拿去安装。 */
+        private const val MIN_APK_BYTES = 1L * 1024 * 1024
+
         /**
          * 校验下载结果。第三方加速代理偶尔会提前断开，contentLength 写了 57MB
          * 却只给 51MB；这种包交给安装器只会报解析失败。
          */
+        /**
+         * 缓存里那份包能不能直接拿去安装：必须是文件，且大到一只完整 APK 的地步。
+         * 半截下载在 verifyDownload 失败时已被删除，这里主要挡空文件和别的残留。
+         */
+        internal fun isReusableDownload(file: File?): Boolean =
+            file != null && file.isFile && file.length() > MIN_APK_BYTES
+
         internal fun verifyDownload(written: Long, total: Long) {
             if (written <= 0L) throw IllegalStateException("下载到的文件为空")
             if (total > 0L && written != total) {

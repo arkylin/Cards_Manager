@@ -5,10 +5,15 @@ data class TextCandidate(val value: String, val score: Int)
 data class CardTextSuggestions(
     val cardNumbers: List<TextCandidate> = emptyList(),
     val expiries: List<TextCandidate> = emptyList(),
-    val names: List<TextCandidate> = emptyList()
+    val names: List<TextCandidate> = emptyList(),
+    /** 发卡行 / 票据发行方 / 签发机构候选。 */
+    val issuers: List<TextCandidate> = emptyList(),
+    /** 借贷类别候选：信用卡 / 储蓄卡。 */
+    val categories: List<TextCandidate> = emptyList()
 ) {
     val isEmpty: Boolean
-        get() = cardNumbers.isEmpty() && expiries.isEmpty() && names.isEmpty()
+        get() = cardNumbers.isEmpty() && expiries.isEmpty() && names.isEmpty() &&
+            issuers.isEmpty() && categories.isEmpty()
 }
 
 /**
@@ -25,7 +30,9 @@ object CardTextParser {
         return CardTextSuggestions(
             cardNumbers = cardNumbers(clean),
             expiries = expiries(clean),
-            names = names(clean)
+            names = names(clean),
+            issuers = issuers(clean),
+            categories = categories(clean)
         )
     }
 
@@ -97,6 +104,47 @@ object CardTextParser {
         return found.sortedByDescending { it.score }
     }
 
+    /**
+     * 发卡行 / 发行方候选：带「发卡行」「开户行」标签的行优先，其次是行名里有
+     * 「银行 / 农商行 / 信用社」这类机构后缀，再次是运营商、场馆、航空公司等关键字。
+     * 号码、有效期这类行直接排除，避免把卡号当成机构名。
+     */
+    private fun issuers(lines: List<String>): List<TextCandidate> {
+        val best = LinkedHashMap<String, Int>()
+        lines.forEachIndexed { index, line ->
+            if (best.size >= MAX_ISSUER_SUGGESTIONS * 2) return@forEachIndexed
+            val labeled = ISSUER_LABEL.containsMatchIn(line)
+            val value = ISSUER_PREFIX.replace(line, "").trim().trim(*TRIM_CHARS)
+            if (!isPlausibleIssuer(value)) return@forEachIndexed
+            var score = 20 - index.coerceAtMost(15)
+            if (labeled) score += 50
+            if (BANK_HINT.containsMatchIn(value)) score += 25
+            if (ORG_HINT.containsMatchIn(value)) score += 12
+            offer(best, value, score)
+        }
+        return rank(best).take(MAX_ISSUER_SUGGESTIONS)
+    }
+
+    private fun isPlausibleIssuer(line: String): Boolean {
+        if (line.length !in 2..28) return false
+        if (line.count(Char::isDigit) > 4) return false
+        if (NAME_REJECT.containsMatchIn(line)) return false
+        if (line.contains('@') || line.contains("http", true) || line.contains("www", true)) {
+            return false
+        }
+        return BANK_HINT.containsMatchIn(line) || ORG_HINT.containsMatchIn(line)
+    }
+
+    /** 借贷类别：卡面/单据上有「信用卡」「储蓄卡」字样时给出候选。 */
+    private fun categories(lines: List<String>): List<TextCandidate> {
+        val best = LinkedHashMap<String, Int>()
+        lines.forEach { line ->
+            if (CREDIT_HINT.containsMatchIn(line)) offer(best, "信用卡", 40)
+            if (DEBIT_HINT.containsMatchIn(line)) offer(best, "储蓄卡", 45)
+        }
+        return rank(best)
+    }
+
     private fun normalizeName(line: String): String {
         var value = NAME_PREFIX.replace(line, "").trim()
         val tokens = value.split(WHITESPACE).filter { it.isNotEmpty() }
@@ -151,6 +199,7 @@ object CardTextParser {
     private const val MIN_CARD_DIGITS = 6
     private const val MAX_CARD_DIGITS = 32
     private const val MAX_NAME_SUGGESTIONS = 3
+    private const val MAX_ISSUER_SUGGESTIONS = 3
 
     private val NUMBER_RUN = Regex("""\d[\d \-]{4,40}\d""")
     private val PHONE_LABEL = Regex("""电话|手机|联系方式|\btel\b|\bphone\b""", RegexOption.IGNORE_CASE)
@@ -178,6 +227,22 @@ object CardTextParser {
         """卡号|卡号码|编号|会员号|有效期|有效至|到期|失效|电话|手机|姓名|会员|\bno\b|\bno\.|\bnumber\b|\bexpiry\b|\bvalid\b|\btel\b""",
         RegexOption.IGNORE_CASE
     )
+    private val ISSUER_LABEL = Regex(
+        """发卡行|发卡银行|开户行|开卡行|银行名称|发行方|发行单位|签发机关|出票方|售票方|运营方""",
+        RegexOption.IGNORE_CASE
+    )
+    private val ISSUER_PREFIX = Regex(
+        """^(?:发卡行|发卡银行|开户行|开卡行|银行名称|发行方|发行单位|签发机关|出票方|售票方|运营方)\s*[:：]?\s*""",
+        RegexOption.IGNORE_CASE
+    )
+    private val BANK_HINT = Regex("""银行|农商行|信用社|credit union|bank""", RegexOption.IGNORE_CASE)
+    private val ORG_HINT = Regex(
+        """集团|公司|影院|剧院|影城|机场|铁路|航空|地铁|轨道|公交|高速|文旅|酒店|商场|百货|连锁|俱乐部|健身|超市|书店|乐园|博物馆|图书馆""",
+        RegexOption.IGNORE_CASE
+    )
+    private val CREDIT_HINT = Regex("""信用卡|贷记卡|\bcredit\b""", RegexOption.IGNORE_CASE)
+    private val DEBIT_HINT = Regex("""储蓄卡|借记卡|\bdebit\b""", RegexOption.IGNORE_CASE)
+    private val TRIM_CHARS = charArrayOf(' ', '　', '·', '-', ':', '：', '|', '/', '(', ')', '（', '）')
     private val NAME_CHARS = Regex("""[\p{IsHan}A-Za-z]""")
     private val HAN_CHAR = Regex("""\p{IsHan}""")
 }

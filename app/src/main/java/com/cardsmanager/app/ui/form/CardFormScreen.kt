@@ -288,6 +288,22 @@ fun CardFormScreen(
                         }
                     }
 
+                    WalletTextField(
+                        label = draft.category.issuerLabel,
+                        value = draft.issuer,
+                        placeholder = when (draft.category) {
+                            CardCategory.PAYMENT,
+                            CardCategory.CREDIT,
+                            CardCategory.DEBIT -> "例如：招商银行"
+
+                            CardCategory.TICKET -> "例如：城市地铁运营公司"
+                            CardCategory.ID -> "例如：市公安局"
+                            else -> "例如：品牌或运营方"
+                        },
+                        onValueChange = { onDraftChange(draft.copy(issuer = it)) },
+                        modifier = Modifier.testTag("form_issuer")
+                    )
+
                     Column(verticalArrangement = Arrangement.spacedBy(WalletSpacing.xs)) {
                         WalletTextField(
                             label = "排序",

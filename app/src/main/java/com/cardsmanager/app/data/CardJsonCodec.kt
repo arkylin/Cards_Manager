@@ -29,6 +29,7 @@ object CardJsonCodec {
                 putNullable("barcodeFormat", CardRecord.normalizeBarcodeFormat(card.barcodeFormat))
                 putNullable("holder", card.holder)
                 putNullable("validUntil", card.validUntil)
+                putNullable("issuer", card.issuer)
                 putNullable("notes", card.notes)
                 put("theme", card.theme.name)
                 putNullable("frontImage", card.frontImage)
@@ -76,6 +77,7 @@ object CardJsonCodec {
                         ),
                         holder = item.optNullableString("holder"),
                         validUntil = item.optNullableString("validUntil"),
+                        issuer = item.optNullableString("issuer"),
                         notes = item.optNullableString("notes"),
                         theme = CardTheme.fromName(item.optString("theme")),
                         frontImage = item.optNullableString("frontImage"),

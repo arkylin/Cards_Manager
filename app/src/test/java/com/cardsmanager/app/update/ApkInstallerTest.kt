@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 
 class ApkInstallerTest {
 
@@ -39,5 +41,33 @@ class ApkInstallerTest {
             ApkInstaller.verifyDownload(2000L, 1000L)
         }
         assertEquals("下载不完整（2000/1000 字节），请重试或更换更新源", error.message)
+    }
+
+    /**
+     * 上次下完、只是取消了系统安装：复用它直接拉安装器，不再重下几十兆。
+     * 这里守住「什么才算可复用的包」——空文件、半截文件、目录都不能当安装包。
+     */
+    @Test
+    fun onlyCompleteLookingDownloadsAreReusable() {
+        val dir = Files.createTempDirectory("apk-cache").toFile()
+        try {
+            val complete = File(dir, "CardsManager-1.7.99.apk")
+                .apply { writeBytes(ByteArray(2 * 1024 * 1024)) }
+            assertTrue(ApkInstaller.isReusableDownload(complete))
+
+            val truncated = File(dir, "CardsManager-1.7.99.part").apply { writeBytes(ByteArray(1024)) }
+            assertTrue(!ApkInstaller.isReusableDownload(truncated))
+
+            val empty = File(dir, "CardsManager-empty.apk").apply { createNewFile() }
+            assertTrue(!ApkInstaller.isReusableDownload(empty))
+
+            val missing = File(dir, "CardsManager-missing.apk")
+            assertTrue(!ApkInstaller.isReusableDownload(missing))
+
+            assertTrue(!ApkInstaller.isReusableDownload(dir))
+            assertTrue(!ApkInstaller.isReusableDownload(null))
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

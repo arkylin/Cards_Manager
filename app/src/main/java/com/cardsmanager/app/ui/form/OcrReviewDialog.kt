@@ -33,6 +33,10 @@ fun OcrReviewDialog(
     onUseNumber: (String) -> Unit,
     onUseExpiry: (String) -> Unit,
     onUseName: (String) -> Unit,
+    /** 填入发卡行 / 票据发行方 / 签发机构。 */
+    onUseIssuer: (String) -> Unit,
+    /** 填入识别出的借贷类别（信用卡 / 储蓄卡）。 */
+    onUseCategory: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     WalletDialog(
@@ -60,6 +64,18 @@ fun OcrReviewDialog(
                 testTagPrefix = "ocr_name",
                 onSelect = onUseName
             )
+            CandidateSection(
+                title = "类别",
+                candidates = suggestions.categories,
+                testTagPrefix = "ocr_category",
+                onSelect = onUseCategory
+            )
+            CandidateSection(
+                title = "发卡行 / 发行方",
+                candidates = suggestions.issuers,
+                testTagPrefix = "ocr_issuer",
+                onSelect = onUseIssuer
+            )
             if (lines.isNotEmpty()) {
                 Text(
                     "识别到的文字",
@@ -78,7 +94,7 @@ fun OcrReviewDialog(
                 }
             } else if (suggestions.isEmpty) {
                 Text(
-                    "未识别到可用的卡号、有效期或名称。",
+                    "未识别到可用的卡号、有效期、名称或机构。",
                     color = LocalWalletColors.current.textSecondary,
                     style = MaterialTheme.typography.bodySmall
                 )

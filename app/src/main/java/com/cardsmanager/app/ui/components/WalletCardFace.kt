@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -356,20 +357,38 @@ fun WalletCardFace(
                     CardFront(card, imageFile, showPhoto)
                 }
             }
-            if (stackLabel != null) {
-                Text(
-                    text = stackLabel.ifBlank { "未命名卡片" },
-                    color = Color.Black,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            // 照片卡没有文字层：名称和「类别 / 发卡行」都做成白底小圆标压在卡面上，
+            // 和名称同一种样式，一眼能看出是哪张卡、哪家发的、信用卡还是储蓄卡
+            val photoFace = card.frontImage != null && showPhoto
+            if (stackLabel != null || photoFace) {
+                val chips = card.faceChips()
+                Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(start = 12.dp, top = 10.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.White.copy(alpha = 0.90f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                )
+                        // 右侧留出放大镜与铅笔两个按钮的宽度，标题不会被按钮压住
+                        .padding(start = 12.dp, top = 10.dp, end = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val title = stackLabel ?: card.name
+                    if (title.isNotBlank()) {
+                        Text(
+                            text = title,
+                            color = Color.Black,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.White.copy(alpha = 0.90f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    if (chips.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            chips.forEach { chip -> FaceChip(chip) }
+                        }
+                    }
+                }
             }
             // 右上角两个按钮：放大镜看完整照片，铅笔进编辑。
             // 长按不再打开大图，留给拖动排序。
@@ -438,15 +457,24 @@ private fun CardFront(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = card.category.label,
-                    color = palette.onCardSecondary,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier
-                        .background(palette.badgeFill, CircleShape)
-                        .border(WalletDimens.hairline, palette.border, CircleShape)
-                        .padding(horizontal = 9.dp, vertical = 3.dp)
-                )
+                // 类别、借贷属性与发卡行并排成小圆标：配色模式下名称是文字，
+                // 这三个标跟着名称走，和照片卡上的白底小圆标读法一致
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    card.faceChips().forEach { chip ->
+                        Text(
+                            text = chip,
+                            color = palette.onCardSecondary,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .widthIn(max = 132.dp)
+                                .background(palette.badgeFill, CircleShape)
+                                .border(WalletDimens.hairline, palette.border, CircleShape)
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
+                }
             }
             Column(
                 modifier = Modifier
@@ -611,6 +639,32 @@ private fun CardBarcodeBack(card: CardRecord, imageFile: (String?) -> File?) {
             }
         }
     }
+}
+
+/**
+ * 卡面上跟名称并排的小圆标内容：先类别（支付卡显示信用卡/储蓄卡），再发卡行/发行方。
+ * 两项都没有时返回空列表，卡面不会多出一排空标。
+ */
+private fun CardRecord.faceChips(): List<String> = buildList {
+    add(category.label)
+    issuer?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
+}
+
+/** 卡面上的一枚小圆标：白底、圆角，压在照片上仍然读得清。 */
+@Composable
+private fun FaceChip(text: String) {
+    Text(
+        text = text,
+        color = Color.Black.copy(alpha = 0.80f),
+        style = MaterialTheme.typography.labelSmall,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .widthIn(max = 132.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.82f))
+            .padding(horizontal = 7.dp, vertical = 2.dp)
+    )
 }
 
 /** 卡面右上角的圆形小按钮：48dp 触控区套 36dp 圆底，放大镜和铅笔共用同一套视觉。 */

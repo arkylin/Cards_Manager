@@ -178,6 +178,51 @@ class CardQuadDetectorTest {
         assertNull(CardQuadDetector.detect(GrayImage(64, 64, ByteArray(10))))
     }
 
+    /**
+     * 卡片与背景亮度几乎一样（这里只差 3 个灰阶）：亮度图里分不出边界，
+     * 检测器必须如实报「没找到」，交给色度图那一路兜底，而不是硬塞一个歪框。
+     */
+    @Test
+    fun equalLumaCardIsNotDetectedFromLuma() {
+        val width = 480
+        val height = 640
+        val scene = Scene(width, height)
+        scene.background(200, 1)
+        val expected = listOf(
+            CropPoint(0.2f, 0.25f),
+            CropPoint(0.8f, 0.25f),
+            CropPoint(0.8f, 0.75f),
+            CropPoint(0.2f, 0.75f)
+        )
+        scene.card(expected, 203, 1)
+
+        val result = CardQuadDetector.detect(scene.image())
+
+        assertTrue(result == null || result.confidence < 0.5f)
+    }
+
+    /** 同一形状换成色度图（背景 0、卡片 255）就必须能认出来。 */
+    @Test
+    fun chromaSceneIsDetected() {
+        val width = 480
+        val height = 640
+        val scene = Scene(width, height)
+        scene.background(6, 4)
+        val expected = listOf(
+            CropPoint(0.22f, 0.26f),
+            CropPoint(0.78f, 0.26f),
+            CropPoint(0.78f, 0.74f),
+            CropPoint(0.22f, 0.74f)
+        )
+        scene.card(expected, 250, 4)
+
+        val result = CardQuadDetector.detect(scene.image())
+
+        assertNotNull(result)
+        assertTrue(result!!.confidence > 0.5f)
+        assertCorners(expected, result.quad, 0.04f, width, height)
+    }
+
     private fun assertCorners(
         expected: List<CropPoint>,
         actual: CropQuad,

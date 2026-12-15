@@ -85,6 +85,9 @@ private val CropAccent = Color(0xFF7B6CFF)
 private val CropBackground = Color(0xFF0B0B0F)
 private val CropBar = Color(0xCC15151B)
 
+// 亮度检测低于这个信心就再跑一遍色度检测（卡片与背景颜色相近时亮度图几乎没有边界）
+private const val CHROMA_RETRY_CONFIDENCE = 0.74f
+
 @Composable
 fun CropReviewScreen(
     file: File,
@@ -131,7 +134,14 @@ fun CropReviewScreen(
         detecting = true
         status = null
         val detected = withContext(Dispatchers.Default) {
-            CardQuadDetector.detect(GrayImages.fromBitmap(source, 640))
+            val byLuma = CardQuadDetector.detect(GrayImages.fromBitmap(source, 640))
+            // 卡片和背景亮度接近时亮度图抓不到边，再用色度图检一次，取信心高的
+            if ((byLuma?.confidence ?: 0f) >= CHROMA_RETRY_CONFIDENCE) {
+                byLuma
+            } else {
+                val byChroma = CardQuadDetector.detect(GrayImages.chromaFromBitmap(source, 640))
+                if ((byChroma?.confidence ?: 0f) > (byLuma?.confidence ?: 0f)) byChroma else byLuma
+            }
         }
         quad = detected?.quad ?: guideQuad()
         status = if (detected != null) {
@@ -566,13 +576,33 @@ private fun CropLoupe(
             )
         }
         val center = Offset(size.width / 2f, size.height / 2f)
-        val arm = 14.dp.toPx()
-        val stroke = 1.5.dp.toPx()
-        drawLine(Color.White.copy(alpha = 0.9f), Offset(center.x - arm, center.y), Offset(center.x - 3.dp.toPx(), center.y), stroke)
-        drawLine(Color.White.copy(alpha = 0.9f), Offset(center.x + 3.dp.toPx(), center.y), Offset(center.x + arm, center.y), stroke)
-        drawLine(Color.White.copy(alpha = 0.9f), Offset(center.x, center.y - arm), Offset(center.x, center.y - 3.dp.toPx()), stroke)
-        drawLine(Color.White.copy(alpha = 0.9f), Offset(center.x, center.y + 3.dp.toPx()), Offset(center.x, center.y + arm), stroke)
-        drawCircle(CropAccent, radius = 2.dp.toPx(), center = center)
+        // 十字线贯穿整块放大镜：对齐卡片边角时能顺着线看出两侧是否压线，
+        // 只有中心一小段准星时看不出角点到底落在哪条边上
+        drawLine(
+            color = Color.Black.copy(alpha = 0.42f),
+            start = Offset(0f, center.y),
+            end = Offset(size.width, center.y),
+            strokeWidth = 3.dp.toPx()
+        )
+        drawLine(
+            color = Color.Black.copy(alpha = 0.42f),
+            start = Offset(center.x, 0f),
+            end = Offset(center.x, size.height),
+            strokeWidth = 3.dp.toPx()
+        )
+        drawLine(
+            color = Color.White.copy(alpha = 0.92f),
+            start = Offset(0f, center.y),
+            end = Offset(size.width, center.y),
+            strokeWidth = 1.dp.toPx()
+        )
+        drawLine(
+            color = Color.White.copy(alpha = 0.92f),
+            start = Offset(center.x, 0f),
+            end = Offset(center.x, size.height),
+            strokeWidth = 1.dp.toPx()
+        )
+        drawCircle(CropAccent, radius = 2.5.dp.toPx(), center = center)
     }
 }
 

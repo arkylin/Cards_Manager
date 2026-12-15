@@ -125,6 +125,15 @@ fun UpdateSettingsSection(
             return
         }
         available = null
+        // 上次已经下完、只是在系统安装器上取消了：直接把那份包再交给安装器
+        installer.existingDownload("CardsManager-${info.versionName}.apk")?.let { cached ->
+            progress = 1f
+            message = "正在打开安装器…"
+            if (!installer.install(cached)) {
+                message = "无法启动安装器，请手动到设置中允许安装未知来源应用"
+            }
+            return
+        }
         downloading = true
         progress = 0f
         message = null
@@ -354,6 +363,10 @@ fun UpdateSettingsSection(
             .take(5)
             .joinToString("\n")
         // 不要叫 message：会和上面展示在行内的 message 状态重名，读起来容易搞混
+        // 已下好的包存在时就只是重新拉起安装器，按钮文案也跟着改
+        val cachedPackage = remember(info.versionName) {
+            installer.existingDownload("CardsManager-${info.versionName}.apk")
+        }
         val dialogMessage = buildString {
             if (info.sizeLabel.isNotBlank()) append(info.sizeLabel)
             if (summary.isNotBlank()) {
@@ -365,7 +378,7 @@ fun UpdateSettingsSection(
         WalletDialog(
             title = "发现新版本 ${info.versionName}",
             message = dialogMessage,
-            confirmText = "下载并安装",
+            confirmText = if (cachedPackage != null) "继续安装" else "下载并安装",
             confirmEnabled = !downloading,
             onConfirm = { startDownload(info) },
             onDismiss = {

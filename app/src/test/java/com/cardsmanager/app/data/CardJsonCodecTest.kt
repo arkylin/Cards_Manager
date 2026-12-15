@@ -1,5 +1,6 @@
 package com.cardsmanager.app.data
 
+import com.cardsmanager.app.model.CardCategory
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.model.CropPoint
 import com.cardsmanager.app.model.CropQuad
@@ -113,6 +114,50 @@ class CardJsonCodecTest {
             CardJsonCodec.decode(CardJsonCodec.encode(listOf(legacy))).cards.single()
 
         assertNull(legacyDecoded.barcodeFormat)
+    }
+
+    @Test
+    fun issuerAndPaymentCategoriesRoundTrip() {
+        val card = CardRecord(
+            id = "credit",
+            name = "Bank",
+            category = CardCategory.CREDIT,
+            issuer = "招商银行"
+        )
+
+        val decoded = CardJsonCodec.decode(CardJsonCodec.encode(listOf(card))).cards.single()
+
+        assertEquals(CardCategory.CREDIT, decoded.category)
+        assertEquals("招商银行", decoded.issuer)
+    }
+
+    @Test
+    fun legacyPayloadWithoutIssuerDecodesToNull() {
+        val payload = JSONObject()
+            .put("version", 1)
+            .put(
+                "cards",
+                JSONArray().put(
+                    JSONObject()
+                        .put("id", "legacy")
+                        .put("name", "Legacy")
+                )
+            )
+            .toString()
+
+        val card = CardJsonCodec.decode(payload).cards.single()
+
+        assertNull(card.issuer)
+        assertEquals(CardCategory.OTHER, card.category)
+    }
+
+    @Test
+    fun debitCategorySurvivesRoundTrip() {
+        val card = CardRecord(id = "debit", name = "Salary", category = CardCategory.DEBIT)
+
+        val decoded = CardJsonCodec.decode(CardJsonCodec.encode(listOf(card))).cards.single()
+
+        assertEquals(CardCategory.DEBIT, decoded.category)
     }
 
     @Test

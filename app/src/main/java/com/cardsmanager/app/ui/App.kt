@@ -65,6 +65,7 @@ import com.cardsmanager.app.data.CardRepository
 import com.cardsmanager.app.data.OtpRepository
 import com.cardsmanager.app.data.StoragePaths
 import com.cardsmanager.app.data.WalletExporter
+import com.cardsmanager.app.model.CardCategory
 import com.cardsmanager.app.model.CardDraft
 import com.cardsmanager.app.model.ImageSlot
 import com.cardsmanager.app.model.OtpDraft
@@ -957,6 +958,17 @@ private fun WalletSession(
             onUseName = { value ->
                 applyOcrValue(state.cardId) { it.copy(name = value, nameError = null) }
                 toast("已填入名称")
+            },
+            onUseIssuer = { value ->
+                applyOcrValue(state.cardId) { it.copy(issuer = value) }
+                toast("已填入发卡行 / 发行方")
+            },
+            onUseCategory = { value ->
+                val category = CardCategory.entries.firstOrNull { it.label == value }
+                if (category != null) {
+                    applyOcrValue(state.cardId) { it.copy(category = category) }
+                    toast("已填入类别：${category.label}")
+                }
             },
             onDismiss = { ocrDialog = null }
         )
