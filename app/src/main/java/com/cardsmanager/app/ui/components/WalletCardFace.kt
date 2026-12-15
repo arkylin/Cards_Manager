@@ -93,6 +93,8 @@ fun WalletCardFace(
     stackLabel: String? = null,
     collapseOnTap: Boolean = true,
     showPhoto: Boolean = true,
+    /** 被长按拿起、正在拖动排序：加一层抬升阴影，看起来离开了卡堆。 */
+    lifted: Boolean = false,
     dragHandle: Modifier = Modifier,
     modifier: Modifier = Modifier
 ) {
@@ -120,6 +122,12 @@ fun WalletCardFace(
         targetValue = if (pressed) 0.985f else 1f,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 720f),
         label = "wallet-card-press"
+    )
+    // 拿起/放下的抬升量：阴影随它一次性涨起来再落回去，手感比瞬间切换干净
+    val hold by animateFloatAsState(
+        targetValue = if (lifted) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
+        label = "wallet-card-hold"
     )
     val normalizedAngle = ((angle % 360f) + 360f) % 360f
     val backVisible = expanded && (
@@ -287,8 +295,9 @@ fun WalletCardFace(
                     clip = false
                     val shadowAlpha = (1f - 0.88f * lift).coerceIn(0f, 1f)
                     alpha = if (shadowAlpha < 0.02f) 0f else shadowAlpha
-                    translationY = 3.dp.toPx() * lift
-                    shadowElevation = (2.dp + 9.dp * lift).toPx()
+                    translationY = 3.dp.toPx() * lift + 10.dp.toPx() * hold
+                    // 拿起时投影拉大、往下偏，卡片与卡堆之间出现一道阴影缝
+                    shadowElevation = (2.dp + 9.dp * lift + 22.dp * hold).toPx()
                 }
         )
         Box(

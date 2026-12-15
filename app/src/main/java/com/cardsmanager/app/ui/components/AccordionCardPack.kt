@@ -36,13 +36,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -55,6 +54,7 @@ import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletDimens
 import com.cardsmanager.app.ui.theme.WalletSpacing
 import com.cardsmanager.app.ui.theme.rememberReduceMotion
+import com.cardsmanager.app.ui.util.WalletHaptics
 import java.io.File
 import kotlin.math.abs
 
@@ -81,7 +81,7 @@ fun AccordionCardPack(
     onMove: (Int, Int) -> Unit = { _, _ -> }
 ) {
     val reduceMotion = rememberReduceMotion()
-    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
     // 没有展开的卡片就是全部合上，不再默认选中第一张
     val selectedId = cards.firstOrNull { it.id == expandedCardId }?.id
     var draggingId by remember { mutableStateOf<String?>(null) }
@@ -96,7 +96,7 @@ fun AccordionCardPack(
     val currentIds = cards.map { it.id }
 
     fun select(id: String) {
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        WalletHaptics.tick(context)
         onExpandedChange(id)
     }
 
@@ -112,14 +112,14 @@ fun AccordionCardPack(
         // 折叠项在列里占的高度 = 露出的切片 + 被下一张压住的部分
         val collapsedHeight = sliceHeight + StackOverlap
         val cardHeightPx = with(density) { cardHeight.toPx() }
-        val slicePx = with(density) { sliceHeight.toPx() }
         val collapsedPx = with(density) { collapsedHeight.toPx() }
         val spacingPx = with(density) {
             if (stacked) -StackOverlap.toPx() else WalletSpacing.sm.toPx()
         }
         val gapPx = with(density) { (StackOverlap * 2).toPx() }
 
-        // 与 Column 的排布规则完全一致：按给定顺序算出每张卡的 top，用来做让位位移
+        // 与 Column 的排布规则完全一致：按给定顺序算出每张卡的 top，用来做让位位移。
+        // 置顶那张和最后一张都按整卡高度算，别让让位把它当成一条切片
         fun topsFor(order: List<CardRecord>): Map<String, Float> {
             val tops = HashMap<String, Float>(order.size)
             var y = 0f
@@ -127,7 +127,7 @@ fun AccordionCardPack(
                 val expanded = stacked && item.id == selectedId
                 val h = when {
                     !stacked || expanded -> cardHeightPx
-                    idx == order.lastIndex -> slicePx
+                    idx == order.lastIndex -> cardHeightPx
                     else -> collapsedPx
                 }
                 tops[item.id] = y
@@ -148,14 +148,20 @@ fun AccordionCardPack(
                 val snapshot = frozen
                 if (from < 0 || snapshot == null) return@derivedStateOf -1
                 val anchor = snapshot[draggingId] ?: return@derivedStateOf -1
-                val center = visibleCenter(anchor, peekPx, expanded = draggingId == selectedId) +
-                    dragOffset
+                // 整卡（置顶那张、最后一张）按整高中心算，折叠切片只看露出来那一段
+                val center = visibleCenter(
+                    anchor,
+                    peekPx,
+                    full = draggingId == selectedId || from == cards.lastIndex
+                ) + dragOffset
                 var best = Float.MAX_VALUE
                 var target = from
                 cards.forEachIndexed { index, other ->
                     val bounds = snapshot[other.id] ?: return@forEachIndexed
                     val otherCenter = visibleCenter(
-                        bounds, peekPx, expanded = other.id == selectedId
+                        bounds,
+                        peekPx,
+                        full = other.id == selectedId || index == cards.lastIndex
                     )
                     val distance = abs(otherCenter - center)
                     if (distance < best) {
@@ -183,9 +189,17 @@ fun AccordionCardPack(
         val targetTops = if (movingOrder === cards) baseTops else topsFor(movingOrder)
         val shifting = draggingId != null || (pendingOrder != null && pendingOrder != currentIds)
 
+        // 拖着卡片跨过一张卡就轻点一下，靠线性马达的短促“咔哒”给边界感
+        LaunchedEffect(draggingId, dragTargetIndex) {
+            if (draggingId != null && dragTargetIndex >= 0 && dragTargetIndex != draggingIndex) {
+                WalletHaptics.tick(context)
+            }
+        }
+
         fun endDrag(id: String, cancelled: Boolean) {
             val from = cards.indexOfFirst { it.id == id }
             val target = if (cancelled) from else dragTargetIndex
+            if (!cancelled) WalletHaptics.drop(context)
             draggingId = null
             dragOffset = 0f
             frozenBounds = null
@@ -209,8 +223,9 @@ fun AccordionCardPack(
                 key(card.id) {
                     val expanded = if (stacked) card.id == selectedId else true
                     val dragging = draggingId == card.id
-                    // 最后一张下面没有卡压着，少算一层重叠高度，露出高度才和别的切片一致
-                    val collapsed = if (index == cards.lastIndex) sliceHeight else collapsedHeight
+                    // 最后一张下面没有卡压着，直接整张显示：卡堆收尾处永远是一张完整的卡，
+                    // 不会只剩一条被裁掉的切片
+                    val collapsed = if (index == cards.lastIndex) cardHeight else collapsedHeight
                     val stackHeight by animateDpAsState(
                         targetValue = if (stacked && !expanded) collapsed else cardHeight,
                         animationSpec = if (reduceMotion) {
@@ -244,9 +259,20 @@ fun AccordionCardPack(
                         animationSpec = if (reduceMotion) {
                             snap()
                         } else {
-                            spring(dampingRatio = 0.82f, stiffness = 520f)
+                            // 让位要利落：刚度拉高、阻尼接近 1，收得快又不回弹
+                            spring(dampingRatio = 0.9f, stiffness = 1200f)
                         },
                         label = "card-shift"
+                    )
+                    // 拿起时的放大也做成动画，别在按下瞬间跳一格
+                    val holdScale by animateFloatAsState(
+                        targetValue = if (dragging) 1.025f else 1f,
+                        animationSpec = if (reduceMotion) {
+                            snap()
+                        } else {
+                            spring(dampingRatio = 0.7f, stiffness = 900f)
+                        },
+                        label = "card-hold"
                     )
                     // 手势闭包只以 card.id 为 key，endDrag 每次重组都会重建，用 State 拿到最新那个
                     val endDragLatest = rememberUpdatedState { cancelled: Boolean ->
@@ -264,9 +290,8 @@ fun AccordionCardPack(
                                     shifting -> shift
                                     else -> 0f
                                 }
-                                val lift = if (dragging) 1.02f else 1f
-                                scaleX = lift
-                                scaleY = lift
+                                scaleX = holdScale
+                                scaleY = holdScale
                             }
                             // 裁剪必须在位移内侧：挂在位移外面时卡片会被自己的切片框剪掉，
                             // 拖出去就只剩一条边，看起来像被下面的卡盖住了
@@ -280,9 +305,8 @@ fun AccordionCardPack(
                             card = card,
                             imageFile = imageFile,
                             expanded = expanded,
-                            onFlip = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            },
+                            onFlip = { WalletHaptics.tick(context) },
+                            lifted = dragging,
                             onSelect = { if (stacked) select(card.id) },
                             onCollapse = { if (stacked) onExpandedChange(null) },
                             onEdit = { onEdit(card) },
@@ -305,9 +329,7 @@ fun AccordionCardPack(
                                             frozenBounds = itemBounds.toMap()
                                             dragOffset = 0f
                                             pendingOrder = null
-                                            haptics.performHapticFeedback(
-                                                HapticFeedbackType.LongPress
-                                            )
+                                            WalletHaptics.pickUp(context)
                                         },
                                         onDrag = { change, amount ->
                                             change.consume()
@@ -344,9 +366,12 @@ fun AccordionCardPack(
     }
 }
 
-/** 折叠项只露上方一条切片，落位按「看得见的那部分」的中心算，别用被裁掉的高度的中心。 */
-private fun visibleCenter(bounds: Pair<Float, Float>, peekPx: Float, expanded: Boolean): Float =
-    bounds.first + (if (expanded) bounds.second else minOf(bounds.second, peekPx)) / 2f
+/**
+ * 折叠项只露上方一条切片，落位按「看得见的那部分」的中心算，别用被裁掉的高度的中心；
+ * 整卡（置顶那张、最后一张）则直接用整高中心。
+ */
+private fun visibleCenter(bounds: Pair<Float, Float>, peekPx: Float, full: Boolean): Float =
+    bounds.first + (if (full) bounds.second else minOf(bounds.second, peekPx)) / 2f
 
 @Composable
 private fun NextCardHandle(
