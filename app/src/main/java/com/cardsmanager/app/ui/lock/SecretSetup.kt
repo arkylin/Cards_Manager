@@ -106,9 +106,7 @@ fun SecretSetupScreen(
         backdropActive = !setupScrollState.isScrollInProgress,
         overlay = {
             // 上层遮罩盖住状态栏高度，滚动内容从它下面穿过，状态栏和工具栏连成一片
-            ScrollEdgeScrim(
-                Modifier.align(Alignment.TopCenter).statusBarsPadding()
-            )
+            ScrollEdgeScrim(Modifier.align(Alignment.TopCenter))
             WalletToolbar(
                 onBack = onCancel,
                 title = toolbarTitle,
@@ -123,6 +121,7 @@ fun SecretSetupScreen(
             Column(
                 modifier = modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .verticalScroll(setupScrollState)
                     .heightIn(min = maxHeight)
                     .padding(horizontal = WalletSpacing.xl)

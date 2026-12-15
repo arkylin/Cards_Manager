@@ -12,12 +12,21 @@ import com.cardsmanager.app.data.CardRepository
 import com.cardsmanager.app.model.CardDraft
 import com.cardsmanager.app.model.CardOrdering
 import com.cardsmanager.app.model.CardRecord
+import com.cardsmanager.app.model.CardTrash
 import com.cardsmanager.app.model.ImageSlot
 import java.io.File
 
 class CardStore(private val repository: CardRepository) {
     private val _cards = mutableStateListOf<CardRecord>()
+
+    /** 全部卡片（含回收站里的），备份与编辑用。 */
     val cards: List<CardRecord> get() = _cards
+
+    /** 卡包首页只显示这些。 */
+    val activeCards: List<CardRecord> get() = CardTrash.active(_cards)
+
+    /** 回收站里的卡片，按移入时间倒序（最近移入的在前面）。 */
+    val trashedCards: List<CardRecord> get() = CardTrash.trashed(_cards)
 
     var loading by mutableStateOf(true)
         private set
@@ -53,8 +62,9 @@ class CardStore(private val repository: CardRepository) {
         }
         saving = true
         return try {
-            val record = validated.toRecord()
-            val previous = _cards.firstOrNull { it.id == record.id }
+            val previous = _cards.firstOrNull { it.id == validated.id }
+            // 编辑已有卡片时保留它的回收站状态，改内容不等于把它从垃圾桶里捞出来
+            val record = validated.toRecord().copy(trashedAt = previous?.trashedAt)
             val next = _cards.filterNot { it.id == record.id } + record
             val sorted = CardOrdering.sorted(next)
             if (repository.save(sorted)) {
@@ -81,11 +91,12 @@ class CardStore(private val repository: CardRepository) {
     /** 长按拖动后按新位置重排，并把排序值重编成 0..n-1，保证顺序稳定。 */
     suspend fun move(fromIndex: Int, toIndex: Int): Boolean {
         if (fromIndex == toIndex) return true
-        val current = _cards.toList()
-        if (fromIndex !in current.indices || toIndex !in current.indices) return false
-        val reordered = current.toMutableList()
+        // 首页只显示未进回收站的卡，index 也是按这个列表给的
+        val active = _cards.filter { it.trashedAt == null }
+        if (fromIndex !in active.indices || toIndex !in active.indices) return false
+        val reordered = active.toMutableList()
         reordered.add(toIndex, reordered.removeAt(fromIndex))
-        val next = CardOrdering.renumber(reordered)
+        val next = CardOrdering.renumber(reordered) + _cards.filter { it.trashedAt != null }
         saving = true
         return try {
             if (repository.save(next)) {
@@ -119,6 +130,36 @@ class CardStore(private val repository: CardRepository) {
         }
     } catch (t: Throwable) {
         error = t.message ?: "删除失败"
+        false
+    }
+
+    /** 移到垃圾桶：记录不再显示在首页，卡面照片仍保留，之后可以恢复。 */
+    suspend fun moveToTrash(card: CardRecord): Boolean =
+        setTrashed(card, System.currentTimeMillis())
+
+    /** 从垃圾桶恢复回卡包。 */
+    suspend fun restore(card: CardRecord): Boolean = setTrashed(card, null)
+
+    /** 彻底删除（连卡面照片一起）。 */
+    suspend fun purge(card: CardRecord): Boolean = delete(card)
+
+    private suspend fun setTrashed(card: CardRecord, trashedAt: Long?): Boolean = try {
+        if (_cards.none { it.id == card.id }) {
+            false
+        } else {
+            val next = _cards.map { if (it.id == card.id) it.copy(trashedAt = trashedAt) else it }
+            if (repository.save(next)) {
+                _cards.clear()
+                _cards.addAll(next)
+                error = null
+                true
+            } else {
+                error = "保存失败，请重试"
+                false
+            }
+        }
+    } catch (t: Throwable) {
+        error = t.message ?: "保存失败"
         false
     }
 

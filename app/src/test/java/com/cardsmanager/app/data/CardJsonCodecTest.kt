@@ -161,6 +161,26 @@ class CardJsonCodecTest {
     }
 
     @Test
+    fun trashedAtRoundTripsAndLegacyPayloadStaysInTheWallet() {
+        val trashed = CardRecord(id = "trashed", name = "旧卡", trashedAt = 1_700_000_000_000L)
+        val active = CardRecord(id = "active", name = "新卡")
+
+        val decoded = CardJsonCodec.decode(CardJsonCodec.encode(listOf(trashed, active))).cards
+        assertEquals(1_700_000_000_000L, decoded.first { it.id == "trashed" }.trashedAt)
+        assertNull(decoded.first { it.id == "active" }.trashedAt)
+
+        // 老备份里没有 trashedAt 字段：按「在卡包里」处理，不能把卡弄丢
+        val legacyPayload = JSONObject()
+            .put("version", 1)
+            .put(
+                "cards",
+                JSONArray().put(JSONObject().put("id", "legacy").put("name", "老卡"))
+            )
+            .toString()
+        assertNull(CardJsonCodec.decode(legacyPayload).cards.single().trashedAt)
+    }
+
+    @Test
     fun malformedCropIsIgnoredButCardSurvives() {
         val payload = JSONObject()
             .put("version", 1)

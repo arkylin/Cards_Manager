@@ -91,7 +91,6 @@ fun WalletCardFace(
     onCollapse: () -> Unit,
     onEdit: () -> Unit,
     cardHeight: Dp = WalletDimens.cardHeight,
-    stackLabel: String? = null,
     collapseOnTap: Boolean = true,
     showPhoto: Boolean = true,
     /** 被长按拿起、正在拖动排序：加一层抬升阴影，看起来离开了卡堆。 */
@@ -273,15 +272,15 @@ fun WalletCardFace(
                     }
                 }
             )
-            // 堆叠时未置顶的卡片靠长按拖动排序，这里挂在点击层内侧，手势优先于长按看大图
+            // 堆叠时任何一张卡都能长按：拖动是排序，按住不动松手是操作菜单
             .then(dragHandle)
             .testTag("wallet_card_${card.id}")
             .semantics(mergeDescendants = true) {
                 contentDescription = when {
-                    !expanded -> "卡片 ${card.name}，轻点置顶，长按拖动排序"
+                    !expanded -> "卡片 ${card.name}，轻点展开，长按拖动排序或打开操作菜单"
                     collapseOnTap ->
-                        "卡片 ${card.name}，左右滑动切换正反面，轻点收起，长按拖动排序"
-                    else -> "卡片 ${card.name}，左右滑动切换正反面，长按拖动排序"
+                        "卡片 ${card.name}，左右滑动切换正反面，轻点收起，长按拖动排序或打开操作菜单"
+                    else -> "卡片 ${card.name}，左右滑动切换正反面，长按拖动排序或打开操作菜单"
                 }
                 stateDescription = if (backVisible) "背面" else "正面"
             }
@@ -360,7 +359,7 @@ fun WalletCardFace(
             // 照片卡没有文字层：名称和「类别 / 发卡行」都做成白底小圆标压在卡面上，
             // 和名称同一种样式，一眼能看出是哪张卡、哪家发的、信用卡还是储蓄卡
             val photoFace = card.frontImage != null && showPhoto
-            if (stackLabel != null || photoFace) {
+            if (photoFace) {
                 val chips = card.faceChips()
                 Column(
                     modifier = Modifier
@@ -369,7 +368,7 @@ fun WalletCardFace(
                         .padding(start = 12.dp, top = 10.dp, end = 104.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    val title = stackLabel ?: card.name
+                    val title = card.name
                     if (title.isNotBlank()) {
                         Text(
                             text = title,

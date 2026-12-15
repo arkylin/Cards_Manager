@@ -701,7 +701,7 @@ private fun WalletSession(
             ) { screen ->
                 when (screen) {
                     AppScreen.Home -> HomeScreen(
-                        cards = store.cards,
+                        cards = store.activeCards,
                         imageFile = { name -> store.imageFile(name) },
                         loading = store.loading,
                         expandedCardId = expandedCardId,
@@ -716,7 +716,26 @@ private fun WalletSession(
                         },
                         stacked = settings.stackCards,
                         showCardPhoto = settings.cardFaceMode == CardFaceMode.PHOTO,
-                        cardSliceHeight = settings.cardSliceHeight.value.dp,
+                        onTrash = { card ->
+                            scope.launch {
+                                if (store.moveToTrash(card)) {
+                                    if (expandedCardId == card.id) expandedCardId = null
+                                    toast("已移到垃圾桶")
+                                } else {
+                                    toast(store.error ?: "移动失败")
+                                }
+                            }
+                        },
+                        onDelete = { card ->
+                            scope.launch {
+                                if (store.purge(card)) {
+                                    if (expandedCardId == card.id) expandedCardId = null
+                                    toast("卡片已删除")
+                                } else {
+                                    toast(store.error ?: "删除失败")
+                                }
+                            }
+                        },
                         availableUpdateVersion = availableUpdate?.versionName,
                         onUpdateClick = {
                             availableUpdate = null
@@ -741,7 +760,26 @@ private fun WalletSession(
                         onInspectBackup = { uri -> store.isEncryptedBackup(uri) },
                         onImportBackup = { uri, password, mode -> store.importBackup(uri, password, mode) },
                         onBack = { handleBack() },
-                        onLockChanged = onSettingsChanged
+                        onLockChanged = onSettingsChanged,
+                        trashedCards = store.trashedCards,
+                        onRestoreCard = { card ->
+                            scope.launch {
+                                if (store.restore(card)) {
+                                    toast("已恢复回卡包")
+                                } else {
+                                    toast(store.error ?: "恢复失败")
+                                }
+                            }
+                        },
+                        onPurgeCard = { card ->
+                            scope.launch {
+                                if (store.purge(card)) {
+                                    toast("卡片已彻底删除")
+                                } else {
+                                    toast(store.error ?: "删除失败")
+                                }
+                            }
+                        }
                     )
 
                     is AppScreen.Form -> {

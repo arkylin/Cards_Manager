@@ -40,6 +40,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Fingerprint
@@ -83,7 +84,6 @@ import com.cardsmanager.app.security.AppLockGate
 import com.cardsmanager.app.security.CryptoManager
 import com.cardsmanager.app.security.LockType
 import com.cardsmanager.app.settings.CardFaceMode
-import com.cardsmanager.app.settings.CardSliceHeight
 import com.cardsmanager.app.settings.LockTimeout
 import com.cardsmanager.app.settings.SettingsStore
 import com.cardsmanager.app.settings.ThemeMode
@@ -95,6 +95,7 @@ import com.cardsmanager.app.ui.components.ChoiceChip
 import com.cardsmanager.app.ui.components.GroupedSurface
 import com.cardsmanager.app.ui.components.ListDivider
 import com.cardsmanager.app.ui.components.ScrollEdgeScrim
+import com.cardsmanager.app.ui.components.TrashDialog
 import com.cardsmanager.app.ui.components.SectionHeader
 import com.cardsmanager.app.ui.components.SegmentedControl
 import com.cardsmanager.app.ui.components.WalletBackdrop
@@ -122,7 +123,10 @@ fun SettingsScreen(
     onInspectBackup: suspend (Uri) -> Boolean,
     onImportBackup: suspend (Uri, CharArray?, BackupImportMode) -> BackupImportOutcome,
     onBack: () -> Unit,
-    onLockChanged: () -> Unit
+    onLockChanged: () -> Unit,
+    trashedCards: List<CardRecord> = emptyList(),
+    onRestoreCard: (CardRecord) -> Unit = {},
+    onPurgeCard: (CardRecord) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -145,6 +149,8 @@ fun SettingsScreen(
     var importError by remember { mutableStateOf<String?>(null) }
     var importing by remember { mutableStateOf(false) }
     var inspectingImport by remember { mutableStateOf(false) }
+    var showTrash by remember { mutableStateOf(false) }
+    var purgeCandidate by remember { mutableStateOf<CardRecord?>(null) }
     val settingsScrollState = rememberScrollState()
     val density = LocalDensity.current
     val toolbarTitle by remember(settingsScrollState, density) {
@@ -324,9 +330,7 @@ fun SettingsScreen(
         backdropActive = !settingsScrollState.isScrollInProgress,
         overlay = {
             // 上层遮罩盖住状态栏高度，滚动内容从它下面穿过，状态栏和工具栏连成一片
-            ScrollEdgeScrim(
-                Modifier.align(Alignment.TopCenter).statusBarsPadding()
-            )
+            ScrollEdgeScrim(Modifier.align(Alignment.TopCenter))
             WalletToolbar(
                 onBack = onBack,
                 title = toolbarTitle,
@@ -341,6 +345,8 @@ fun SettingsScreen(
             Column(
                 Modifier
                     .fillMaxSize()
+                    // 内容从状态栏下方开始：否则滚动时文字会钻到透明状态栏底下
+                    .statusBarsPadding()
                     .verticalScroll(settingsScrollState)
                     .padding(horizontal = WalletSpacing.lg)
             ) {
@@ -471,26 +477,6 @@ fun SettingsScreen(
                                 modifier = Modifier.testTag("settings_stack_cards")
                             )
                         }
-                        ListDivider(startPadding = 0)
-                        Column(verticalArrangement = Arrangement.spacedBy(WalletSpacing.xs)) {
-                            Text(
-                                "切片高度",
-                                color = if (settings.stackCards) colors.textPrimary else colors.textTertiary,
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                            Text(
-                                "未置顶的卡露出的卡面高度；卡片多时调小一些",
-                                color = colors.textSecondary,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            SegmentedControl(
-                                options = CardSliceHeight.entries.map { it to it.label },
-                                selected = settings.cardSliceHeight,
-                                onSelect = settings::updateCardSliceHeight,
-                                enabled = settings.stackCards,
-                                modifier = Modifier.testTag("settings_slice_height")
-                            )
-                        }
                     }
                 }
                 Spacer(Modifier.height(WalletSpacing.xs))
@@ -612,6 +598,18 @@ fun SettingsScreen(
                             title = "加密导出 ZIP",
                             subtitle = "使用单独设置的密码保护备份",
                             onClick = { showPasswordDialog = true }
+                        )
+                        ListDivider(startPadding = 16)
+                        SettingsActionRow(
+                            icon = Icons.Rounded.DeleteOutline,
+                            title = "回收站",
+                            subtitle = if (trashedCards.isEmpty()) {
+                                "还没有移入垃圾桶的卡片"
+                            } else {
+                                "${trashedCards.size} 张卡片，可恢复或彻底删除"
+                            },
+                            onClick = { showTrash = true },
+                            modifier = Modifier.testTag("settings_trash")
                         )
                         if (importing || inspectingImport) {
                             ListDivider(startPadding = 16)
@@ -736,6 +734,29 @@ fun SettingsScreen(
         )
     }
 
+    if (showTrash) {
+        TrashDialog(
+            cards = trashedCards,
+            onRestore = { card -> onRestoreCard(card) },
+            onPurge = { card -> purgeCandidate = card },
+            onDismiss = { showTrash = false }
+        )
+    }
+
+    purgeCandidate?.let { card ->
+        WalletDialog(
+            title = "彻底删除？",
+            message = "「${card.name}」和它的卡面照片会从本机永久删除，回收站里也找不回来。",
+            confirmText = "彻底删除",
+            destructive = true,
+            onConfirm = {
+                onPurgeCard(card)
+                purgeCandidate = null
+            },
+            onDismiss = { purgeCandidate = null }
+        )
+    }
+
     if (showImportDialog) {
         WalletDialog(
             title = "导入备份",
@@ -830,7 +851,8 @@ private fun SettingsActionRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = LocalWalletColors.current
     val source = remember { MutableInteractionSource() }
@@ -843,7 +865,7 @@ private fun SettingsActionRow(
         label = "settings-action"
     )
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .background(if (focused) colors.accentSoft else Color.Transparent)

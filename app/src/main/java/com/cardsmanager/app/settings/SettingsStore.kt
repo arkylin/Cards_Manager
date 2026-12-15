@@ -37,19 +37,6 @@ enum class CardFaceMode {
     }
 }
 
-/** 未置顶的卡片露出的卡面切片高度：卡片多时调小，整堆更短。 */
-enum class CardSliceHeight(val value: Int) {
-    COMPACT(80),
-    STANDARD(100),
-    ROOMY(120);
-
-    val label: String get() = "${value}dp"
-
-    companion object {
-        fun fromDp(value: Int?): CardSliceHeight =
-            entries.firstOrNull { it.value == value } ?: STANDARD
-    }
-}
 
 enum class LockTimeout(val seconds: Int, val label: String) {
     IMMEDIATE(0, "立即"),
@@ -79,10 +66,6 @@ class SettingsStore(context: Context) {
     )
         private set
 
-    var cardSliceHeight by mutableStateOf(
-        CardSliceHeight.fromDp(prefs.getInt(KEY_CARD_SLICE_HEIGHT, -1))
-    )
-        private set
 
     var lockTimeout by mutableStateOf(
         LockTimeout.entries.firstOrNull { it.seconds == prefs.getInt(KEY_LOCK_TIMEOUT, -1) }
@@ -128,10 +111,6 @@ class SettingsStore(context: Context) {
         prefs.edit().putString(KEY_CARD_FACE_MODE, mode.name).apply()
     }
 
-    fun updateCardSliceHeight(height: CardSliceHeight) {
-        cardSliceHeight = height
-        prefs.edit().putInt(KEY_CARD_SLICE_HEIGHT, height.value).apply()
-    }
 
     fun updateLockTimeout(timeout: LockTimeout) {
         lockTimeout = timeout
@@ -174,8 +153,7 @@ class SettingsStore(context: Context) {
         private const val KEY_THEME_STYLE = "theme_style"
         private const val KEY_STACK_CARDS = "stack_cards"
         private const val KEY_CARD_FACE_MODE = "card_face_mode"
-        private const val KEY_CARD_SLICE_HEIGHT = "card_slice_height"
-        private const val KEY_LOCK_TIMEOUT = "lock_timeout_seconds"
+            private const val KEY_LOCK_TIMEOUT = "lock_timeout_seconds"
         private const val KEY_UPDATE_SOURCE = "update_source"
         private const val KEY_CUSTOM_UPDATE_URL = "custom_update_url"
         private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"

@@ -19,7 +19,9 @@ data class CardRecord(
     val frontCrop: CropQuad? = null,
     val backCrop: CropQuad? = null,
     val createdAt: Long = 0L,
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    /** 移到垃圾桶的时间；非空表示在回收站里，不再显示在卡包首页。 */
+    val trashedAt: Long? = null
 ) {
     val maskedNumber: String?
         get() {

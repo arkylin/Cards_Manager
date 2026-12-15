@@ -29,6 +29,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,14 +48,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.model.CardTheme
 import com.cardsmanager.app.ui.components.AccordionCardPack
-import com.cardsmanager.app.ui.components.DefaultSliceHeight
+import com.cardsmanager.app.ui.components.CardActionSheet
 import com.cardsmanager.app.ui.components.PrimaryActionButton
 import com.cardsmanager.app.ui.components.WalletBackdrop
+import com.cardsmanager.app.ui.components.WalletDialog
 import com.cardsmanager.app.ui.components.WalletIconButton
 import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletShapes
@@ -73,10 +77,13 @@ fun HomeScreen(
     onMove: (Int, Int) -> Unit = { _, _ -> },
     stacked: Boolean = true,
     showCardPhoto: Boolean = true,
-    cardSliceHeight: Dp = DefaultSliceHeight,
     availableUpdateVersion: String? = null,
-    onUpdateClick: () -> Unit = {}
+    onUpdateClick: () -> Unit = {},
+    onTrash: (CardRecord) -> Unit = {},
+    onDelete: (CardRecord) -> Unit = {}
 ) {
+    var actionCard by remember { mutableStateOf<CardRecord?>(null) }
+    var confirmDeleteCard by remember { mutableStateOf<CardRecord?>(null) }
     val homeScrollState = rememberScrollState()
 
     WalletBackdrop(
@@ -139,12 +146,40 @@ fun HomeScreen(
                         onMove = onMove,
                         stacked = stacked,
                         showPhoto = showCardPhoto,
-                        sliceHeight = cardSliceHeight
+                        onRequestActions = { card -> actionCard = card }
                     )
                 }
             }
         }
 
+    }
+
+    actionCard?.let { card ->
+        CardActionSheet(
+            card = card,
+            onTrash = {
+                actionCard = null
+                onTrash(card)
+            },
+            onDelete = {
+                actionCard = null
+                confirmDeleteCard = card
+            },
+            onDismiss = { actionCard = null }
+        )
+    }
+    confirmDeleteCard?.let { card ->
+        WalletDialog(
+            title = "删除卡片？",
+            message = "「${card.name}」和它的卡面照片会从本机删除，无法恢复。只想先移走的话，用「移到垃圾桶」。",
+            confirmText = "删除",
+            destructive = true,
+            onConfirm = {
+                confirmDeleteCard = null
+                onDelete(card)
+            },
+            onDismiss = { confirmDeleteCard = null }
+        )
     }
 }
 

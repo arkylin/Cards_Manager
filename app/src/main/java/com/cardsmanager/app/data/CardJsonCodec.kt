@@ -38,6 +38,7 @@ object CardJsonCodec {
                 putCrop("backCrop", card.backCrop, card.backImage != null)
                 put("createdAt", card.createdAt)
                 put("updatedAt", card.updatedAt)
+                if (card.trashedAt != null) put("trashedAt", card.trashedAt) else put("trashedAt", JSONObject.NULL)
             })
         }
         root.put("cards", array)
@@ -85,7 +86,12 @@ object CardJsonCodec {
                         frontCrop = item.optCrop("frontCrop", item.optNullableString("frontImage") != null),
                         backCrop = item.optCrop("backCrop", item.optNullableString("backImage") != null),
                         createdAt = item.optLong("createdAt", 0L),
-                        updatedAt = item.optLong("updatedAt", 0L)
+                        updatedAt = item.optLong("updatedAt", 0L),
+                        trashedAt = if (item.isNull("trashedAt")) {
+                            null
+                        } else {
+                            item.optLong("trashedAt", 0L).takeIf { it > 0L }
+                        }
                     )
                 )
             } catch (_: Exception) {

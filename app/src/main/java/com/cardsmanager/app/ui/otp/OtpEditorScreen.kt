@@ -110,9 +110,7 @@ fun OtpEditorScreen(
         backdropActive = !formScrollState.isScrollInProgress,
         overlay = {
             // 上层遮罩盖住状态栏高度，滚动内容从它下面穿过，状态栏和工具栏连成一片
-            ScrollEdgeScrim(
-                Modifier.align(Alignment.TopCenter).statusBarsPadding()
-            )
+            ScrollEdgeScrim(Modifier.align(Alignment.TopCenter))
             WalletToolbar(
                 onBack = onBack,
                 title = toolbarTitle,
@@ -131,6 +129,8 @@ fun OtpEditorScreen(
             Column(
                 Modifier
                     .fillMaxSize()
+                    // 内容从状态栏下方开始：否则滚动时文字会钻到透明状态栏底下
+                    .statusBarsPadding()
                     .verticalScroll(formScrollState)
                     .padding(horizontal = WalletSpacing.lg)
             ) {

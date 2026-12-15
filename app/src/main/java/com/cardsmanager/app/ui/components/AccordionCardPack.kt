@@ -1,6 +1,5 @@
 package com.cardsmanager.app.ui.components
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -34,7 +33,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -46,7 +44,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.cardsmanager.app.model.CardRecord
@@ -57,9 +54,6 @@ import com.cardsmanager.app.ui.theme.rememberReduceMotion
 import com.cardsmanager.app.ui.util.WalletHaptics
 import java.io.File
 import kotlin.math.abs
-
-/** 未置顶的卡片默认露出的真实卡面高度，用户可在设置里改成 80 / 120dp。 */
-val DefaultSliceHeight = 100.dp
 
 /** 下一张卡压住上一张的高度，制造层叠感。 */
 private val StackOverlap = 16.dp
@@ -77,8 +71,9 @@ fun AccordionCardPack(
     modifier: Modifier = Modifier,
     stacked: Boolean = true,
     showPhoto: Boolean = true,
-    sliceHeight: Dp = DefaultSliceHeight,
-    onMove: (Int, Int) -> Unit = { _, _ -> }
+    onMove: (Int, Int) -> Unit = { _, _ -> },
+    /** 长按但没有拖动：交给上层弹操作菜单，而不是当成一次排序拖动 */
+    onRequestActions: (CardRecord) -> Unit = {}
 ) {
     val reduceMotion = rememberReduceMotion()
     val context = LocalContext.current
@@ -108,31 +103,22 @@ fun AccordionCardPack(
     BoxWithConstraints(modifier) {
         val density = LocalDensity.current
         val cardHeight = maxWidth / WalletDimens.cardAspectRatio
-        val peekPx = with(density) { sliceHeight.toPx() }
-        // 折叠项在列里占的高度 = 露出的切片 + 被下一张压住的部分
-        val collapsedHeight = sliceHeight + StackOverlap
         val cardHeightPx = with(density) { cardHeight.toPx() }
-        val collapsedPx = with(density) { collapsedHeight.toPx() }
         val spacingPx = with(density) {
             if (stacked) -StackOverlap.toPx() else WalletSpacing.sm.toPx()
         }
         val gapPx = with(density) { (StackOverlap * 2).toPx() }
 
         // 与 Column 的排布规则完全一致：按给定顺序算出每张卡的 top，用来做让位位移。
-        // 置顶那张和最后一张都按整卡高度算，别让让位把它当成一条切片
+        // 每张卡都按整卡高度排布——堆叠是一张压一张，不是把卡裁成一条切片，
+        // 所以首页任何一张卡都能看到完整卡面，只有下沿被下一张盖住一小条
         fun topsFor(order: List<CardRecord>): Map<String, Float> {
             val tops = HashMap<String, Float>(order.size)
             var y = 0f
             order.forEachIndexed { idx, item ->
-                val expanded = stacked && item.id == selectedId
-                val h = when {
-                    !stacked || expanded -> cardHeightPx
-                    idx == order.lastIndex -> cardHeightPx
-                    else -> collapsedPx
-                }
                 tops[item.id] = y
-                y += h + spacingPx
-                if (stacked && expanded && idx < order.lastIndex) y += gapPx
+                y += cardHeightPx + spacingPx
+                if (stacked && item.id == selectedId && idx < order.lastIndex) y += gapPx
             }
             return tops
         }
@@ -142,27 +128,19 @@ fun AccordionCardPack(
         val frozen = frozenBounds
         // 拖动中实时判断被拖卡悬停在哪张卡的槽位上：按拖动开始时的位置算，
         // 不用让位后的坐标，避免动画互相喂、来回抖
-        val dragTargetIndex by remember(cards, selectedId, frozen, peekPx, draggingId) {
+        val dragTargetIndex by remember(cards, selectedId, frozen, draggingId) {
             derivedStateOf {
                 val from = cards.indexOfFirst { it.id == draggingId }
                 val snapshot = frozen
                 if (from < 0 || snapshot == null) return@derivedStateOf -1
                 val anchor = snapshot[draggingId] ?: return@derivedStateOf -1
-                // 整卡（置顶那张、最后一张）按整高中心算，折叠切片只看露出来那一段
-                val center = visibleCenter(
-                    anchor,
-                    peekPx,
-                    full = draggingId == selectedId || from == cards.lastIndex
-                ) + dragOffset
+                // 每张卡都是整卡，落位按整高中心算
+                val center = anchor.first + anchor.second / 2f + dragOffset
                 var best = Float.MAX_VALUE
                 var target = from
                 cards.forEachIndexed { index, other ->
                     val bounds = snapshot[other.id] ?: return@forEachIndexed
-                    val otherCenter = visibleCenter(
-                        bounds,
-                        peekPx,
-                        full = other.id == selectedId || index == cards.lastIndex
-                    )
+                    val otherCenter = bounds.first + bounds.second / 2f
                     val distance = abs(otherCenter - center)
                     if (distance < best) {
                         best = distance
@@ -223,18 +201,6 @@ fun AccordionCardPack(
                 key(card.id) {
                     val expanded = if (stacked) card.id == selectedId else true
                     val dragging = draggingId == card.id
-                    // 最后一张下面没有卡压着，直接整张显示：卡堆收尾处永远是一张完整的卡，
-                    // 不会只剩一条被裁掉的切片
-                    val collapsed = if (index == cards.lastIndex) cardHeight else collapsedHeight
-                    val stackHeight by animateDpAsState(
-                        targetValue = if (stacked && !expanded) collapsed else cardHeight,
-                        animationSpec = if (reduceMotion) {
-                            snap()
-                        } else {
-                            spring(dampingRatio = 0.86f, stiffness = 360f)
-                        },
-                        label = "card-viewport"
-                    )
                     val stackIndex = when {
                         !stacked -> 0f
                         // 拖动中的卡必须画在所有卡最上面，给一个远高于列表长度的值
@@ -242,12 +208,9 @@ fun AccordionCardPack(
                         expanded -> cards.size + 1f
                         else -> (index + 1).toFloat()
                     }
-                    // 拖动时列里的高度保持不变，完整卡面靠解除裁剪溢出绘制：
-                    // 被拖卡一撑高会把下方卡片推走，和让位动画叠在一起就乱了
-                    val visibleHeight = stackHeight
-                    // 高度还没撑满时保持裁剪：只露出上方一条卡面，随高度长高一点点显出来；
-                    // 撑满后放开裁剪，让 3D 翻转的透视投影和阴影能画到自身矩形之外。
-                    val settled = dragging || !stacked || stackHeight >= cardHeight - 0.5.dp
+                    // 每一格都是整卡高度：堆叠靠负间距一张压一张，不再把卡裁成切片，
+                    // 所以没有「撑高」过程，也就不需要裁剪，3D 翻转的投影与阴影能画到自身矩形之外
+                    val visibleHeight = cardHeight
                     // 其它卡片按目标顺序让位：位移 = 目标 top - 当前 top，弹簧过渡形成穿插
                     val shiftTarget = if (dragging) {
                         0f
@@ -278,6 +241,10 @@ fun AccordionCardPack(
                     val endDragLatest = rememberUpdatedState { cancelled: Boolean ->
                         endDrag(card.id, cancelled)
                     }
+                    // 长按后没拖动就松手：不是排序，而是弹这张卡的操作菜单
+                    val requestActionsLatest = rememberUpdatedState {
+                        onRequestActions(card)
+                    }
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -293,9 +260,6 @@ fun AccordionCardPack(
                                 scaleX = holdScale
                                 scaleY = holdScale
                             }
-                            // 裁剪必须在位移内侧：挂在位移外面时卡片会被自己的切片框剪掉，
-                            // 拖出去就只剩一条边，看起来像被下面的卡盖住了
-                            .then(if (settled) Modifier else Modifier.clipToBounds())
                             .onGloballyPositioned { coordinates ->
                                 itemBounds[card.id] = coordinates.positionInParent().y to
                                     coordinates.size.height.toFloat()
@@ -313,18 +277,14 @@ fun AccordionCardPack(
                             cardHeight = cardHeight,
                             collapseOnTap = stacked,
                             showPhoto = showPhoto,
-                            // 照片卡没有文字层，折叠切片补一个名称标签，方便认出是哪张；
-                            // 配色模式下文字层已经显示名称，不再叠一层白标签
-                            stackLabel = if (stacked && showPhoto && card.frontImage != null) {
-                                card.name
-                            } else {
-                                null
-                            },
                             // 堆叠状态下任何一张卡都能长按拖动排序，包括展开的那张
                             dragHandle = if (stacked) {
                                 Modifier.pointerInput(card.id) {
+                                    // 累计位移：按住不动直接松手是「操作」，动过才是「排序」
+                                    var travel = 0f
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
+                                            travel = 0f
                                             draggingId = card.id
                                             frozenBounds = itemBounds.toMap()
                                             dragOffset = 0f
@@ -333,9 +293,18 @@ fun AccordionCardPack(
                                         },
                                         onDrag = { change, amount ->
                                             change.consume()
+                                            travel += abs(amount.x) + abs(amount.y)
                                             dragOffset += amount.y
                                         },
-                                        onDragEnd = { endDragLatest.value(false) },
+                                        onDragEnd = {
+                                            if (travel <= viewConfiguration.touchSlop) {
+                                                // 没挪动：退回原位，改弹操作菜单
+                                                endDragLatest.value(true)
+                                                requestActionsLatest.value()
+                                            } else {
+                                                endDragLatest.value(false)
+                                            }
+                                        },
                                         onDragCancel = { endDragLatest.value(true) }
                                     )
                                 }
@@ -365,13 +334,6 @@ fun AccordionCardPack(
         }
     }
 }
-
-/**
- * 折叠项只露上方一条切片，落位按「看得见的那部分」的中心算，别用被裁掉的高度的中心；
- * 整卡（置顶那张、最后一张）则直接用整高中心。
- */
-private fun visibleCenter(bounds: Pair<Float, Float>, peekPx: Float, full: Boolean): Float =
-    bounds.first + (if (full) bounds.second else minOf(bounds.second, peekPx)) / 2f
 
 @Composable
 private fun NextCardHandle(
