@@ -725,6 +725,7 @@ private fun WalletSession(
                         cardSliceHeight = settings.cardSliceHeight.value.dp,
                         expandedOpensEditor =
                             settings.expandedTapAction == ExpandedTapAction.EDIT,
+                        cardBackDisplay = settings.cardBackDisplay,
                         onTrash = { card ->
                             scope.launch {
                                 if (store.moveToTrash(card)) {

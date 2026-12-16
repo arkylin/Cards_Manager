@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.model.CardTheme
+import com.cardsmanager.app.settings.CardBackDisplay
 import com.cardsmanager.app.ui.components.AccordionCardPack
 import com.cardsmanager.app.ui.components.CardActionSheet
 import com.cardsmanager.app.ui.components.PrimaryActionButton
@@ -80,6 +81,7 @@ fun HomeScreen(
     showCardPhoto: Boolean = true,
     cardSliceHeight: Dp = 0.dp,
     expandedOpensEditor: Boolean = false,
+    cardBackDisplay: CardBackDisplay = CardBackDisplay.AUTO,
     availableUpdateVersion: String? = null,
     onUpdateClick: () -> Unit = {},
     onTrash: (CardRecord) -> Unit = {},
@@ -151,6 +153,7 @@ fun HomeScreen(
                         showPhoto = showCardPhoto,
                         sliceHeight = cardSliceHeight,
                         expandedOpensEditor = expandedOpensEditor,
+                        backDisplay = cardBackDisplay,
                         onRequestActions = { card -> actionCard = card }
                     )
                 }

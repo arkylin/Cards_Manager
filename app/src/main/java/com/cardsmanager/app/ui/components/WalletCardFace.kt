@@ -66,12 +66,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.model.ImageSlot
+import com.cardsmanager.app.settings.CardBackDisplay
 import com.cardsmanager.app.ui.theme.CardPalette
 import com.cardsmanager.app.ui.theme.WalletDimens
 import com.cardsmanager.app.ui.theme.palette
 import com.cardsmanager.app.ui.theme.rememberReduceMotion
+import com.cardsmanager.app.ui.util.CardBackFace
 import com.cardsmanager.app.ui.util.CardBarcodeFormat
 import com.cardsmanager.app.ui.util.resolveBarcodeFormat
+import com.cardsmanager.app.ui.util.resolveCardBackFace
 import com.cardsmanager.app.ui.util.rememberCardBarcode
 import com.cardsmanager.app.ui.util.rememberCardImage
 import java.io.File
@@ -93,6 +96,8 @@ fun WalletCardFace(
     /** 已展开的卡片再次轻点时进编辑（true）还是看大图（false），由设置决定。 */
     expandedOpensEditor: Boolean = false,
     showPhoto: Boolean = true,
+    /** 翻到背面显示条码、背面照片，还是按类别自动。 */
+    backDisplay: CardBackDisplay = CardBackDisplay.AUTO,
     /** 被长按拿起、正在拖动排序：加一层抬升阴影，看起来离开了卡堆。 */
     lifted: Boolean = false,
     dragHandle: Modifier = Modifier,
@@ -352,7 +357,10 @@ fun WalletCardFace(
         ) {
             Box(Modifier.fillMaxSize()) {
                 if (backVisible) {
-                    CardBarcodeBack(card, imageFile)
+                    when (resolveCardBackFace(card, backDisplay)) {
+                        CardBackFace.BACK_IMAGE -> CardBackImage(card, imageFile)
+                        CardBackFace.BARCODE -> CardBarcodeBack(card, imageFile)
+                    }
                 } else {
                     CardFront(card, imageFile, showPhoto)
                 }

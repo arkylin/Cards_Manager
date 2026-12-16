@@ -37,6 +37,21 @@ enum class CardFaceMode {
     }
 }
 
+/**
+ * 翻到卡片背面时显示什么。
+ * 自动：票务类给条码（默认二维码），其余类别有背面照片就给背面照片。
+ */
+enum class CardBackDisplay(val label: String) {
+    AUTO("自动"),
+    BARCODE("条码"),
+    BACK_IMAGE("背面");
+
+    companion object {
+        fun fromName(value: String?): CardBackDisplay =
+            entries.firstOrNull { it.name == value } ?: AUTO
+    }
+}
+
 /** 已展开的卡片再次被轻点时做什么：看大图还是进编辑。 */
 enum class ExpandedTapAction(val label: String) {
     VIEW_PHOTO("看大图"),
@@ -91,6 +106,11 @@ class SettingsStore(context: Context) {
 
     var cardFaceMode by mutableStateOf(
         CardFaceMode.fromName(prefs.getString(KEY_CARD_FACE_MODE, null))
+    )
+        private set
+
+    var cardBackDisplay by mutableStateOf(
+        CardBackDisplay.fromName(prefs.getString(KEY_CARD_BACK_DISPLAY, null))
     )
         private set
 
@@ -149,6 +169,11 @@ class SettingsStore(context: Context) {
         prefs.edit().putString(KEY_CARD_FACE_MODE, mode.name).apply()
     }
 
+    fun updateCardBackDisplay(display: CardBackDisplay) {
+        cardBackDisplay = display
+        prefs.edit().putString(KEY_CARD_BACK_DISPLAY, display.name).apply()
+    }
+
     fun updateCardSliceHeight(height: CardSliceHeight) {
         cardSliceHeight = height
         prefs.edit().putInt(KEY_CARD_SLICE_HEIGHT, height.value).apply()
@@ -200,6 +225,7 @@ class SettingsStore(context: Context) {
         private const val KEY_THEME_STYLE = "theme_style"
         private const val KEY_STACK_CARDS = "stack_cards"
         private const val KEY_CARD_FACE_MODE = "card_face_mode"
+        private const val KEY_CARD_BACK_DISPLAY = "card_back_display"
         private const val KEY_CARD_SLICE_HEIGHT = "card_slice_height"
         private const val KEY_EXPANDED_TAP_ACTION = "expanded_tap_action"
         private const val KEY_LOCK_TIMEOUT = "lock_timeout_seconds"

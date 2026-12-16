@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.cardsmanager.app.model.CardRecord
+import com.cardsmanager.app.settings.CardBackDisplay
 import com.cardsmanager.app.ui.theme.LocalWalletColors
 import com.cardsmanager.app.ui.theme.WalletDimens
 import com.cardsmanager.app.ui.theme.WalletSpacing
@@ -78,6 +79,8 @@ fun AccordionCardPack(
     sliceHeight: Dp = 0.dp,
     /** 已展开的卡片再轻点一次：进编辑而不是看大图 */
     expandedOpensEditor: Boolean = false,
+    /** 翻到背面显示条码、背面照片，还是按类别自动 */
+    backDisplay: CardBackDisplay = CardBackDisplay.AUTO,
     onMove: (Int, Int) -> Unit = { _, _ -> },
     /** 长按但没有拖动：交给上层弹操作菜单，而不是当成一次排序拖动 */
     onRequestActions: (CardRecord) -> Unit = {}
@@ -323,6 +326,7 @@ fun AccordionCardPack(
                             cardHeight = cardHeight,
                             expandedOpensEditor = expandedOpensEditor,
                             showPhoto = showPhoto,
+                            backDisplay = backDisplay,
                             // 堆叠状态下任何一张卡都能长按拖动排序，包括展开的那张
                             dragHandle = if (stacked) {
                                 Modifier.pointerInput(card.id) {

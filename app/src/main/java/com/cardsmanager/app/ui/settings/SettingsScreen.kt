@@ -83,6 +83,7 @@ import com.cardsmanager.app.security.BiometricHelper
 import com.cardsmanager.app.security.AppLockGate
 import com.cardsmanager.app.security.CryptoManager
 import com.cardsmanager.app.security.LockType
+import com.cardsmanager.app.settings.CardBackDisplay
 import com.cardsmanager.app.settings.CardFaceMode
 import com.cardsmanager.app.settings.CardSliceHeight
 import com.cardsmanager.app.settings.ExpandedTapAction
@@ -413,6 +414,19 @@ fun SettingsScreen(
                         )
                         Text(
                             "选「只显示配色」后首页卡片只画主题渐变，照片仍可在卡片里查看",
+                            color = colors.textTertiary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        ListDivider(startPadding = 0)
+                        Text("卡片背面", color = colors.textSecondary, style = MaterialTheme.typography.labelMedium)
+                        SegmentedControl(
+                            options = CardBackDisplay.entries.map { it to it.label },
+                            selected = settings.cardBackDisplay,
+                            onSelect = settings::updateCardBackDisplay,
+                            modifier = Modifier.testTag("settings_card_back")
+                        )
+                        Text(
+                            "自动：票务类显示条码，其它卡片有背面照片时显示背面；没卡号时退回背面照片，没背面照片时退回条码",
                             color = colors.textTertiary,
                             style = MaterialTheme.typography.bodySmall
                         )
