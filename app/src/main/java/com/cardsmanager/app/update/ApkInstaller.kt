@@ -19,7 +19,7 @@ class ApkInstaller(private val context: Context) {
     suspend fun download(
         url: String,
         fileName: String,
-        onProgress: (Float) -> Unit = {}
+        onProgress: (DownloadProgress) -> Unit = {}
     ): File = withContext(Dispatchers.IO) {
         val target = File(context.cacheDir, fileName)
         if (target.exists()) target.delete()
@@ -36,7 +36,10 @@ class ApkInstaller(private val context: Context) {
             val code = connection.responseCode
             if (code !in 200..299) throw IllegalStateException("下载失败：服务器返回 $code")
             val total = connection.contentLengthLong
+            val speed = SpeedSampler()
             var written = 0L
+            var emittedAt = System.nanoTime()
+            onProgress(DownloadProgress(0L, total, 0L))
             connection.inputStream.use { input ->
                 target.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
@@ -45,7 +48,12 @@ class ApkInstaller(private val context: Context) {
                         if (read <= 0) break
                         output.write(buffer, 0, read)
                         written += read
-                        if (total > 0) onProgress((written.toFloat() / total).coerceIn(0f, 1f))
+                        // 按 64KB 逐块回调一秒能到几十次，节流到 8 次/秒足够让进度条走得平滑
+                        val now = System.nanoTime()
+                        if ((now - emittedAt) / 1_000_000L >= PROGRESS_INTERVAL_MILLIS) {
+                            emittedAt = now
+                            onProgress(DownloadProgress(written, total, speed.sample(written)))
+                        }
                     }
                     output.flush()
                 }
@@ -57,7 +65,7 @@ class ApkInstaller(private val context: Context) {
                 target.delete()
                 throw error
             }
-            onProgress(1f)
+            onProgress(DownloadProgress(written, maxOf(total, written), speed.sample(written)))
             target
         } finally {
             connection.disconnect()
@@ -91,18 +99,31 @@ class ApkInstaller(private val context: Context) {
         return runCatching { context.startActivity(intent) }.isSuccess
     }
 
-    private fun pruneOtherApks(keep: File) {
-        val dir = context.cacheDir ?: return
-        dir.listFiles()
-            ?.filter {
-                it.isFile && it != keep &&
-                    it.name.startsWith(APK_PREFIX) && it.name.endsWith(".apk")
-            }
-            ?.forEach { runCatching { it.delete() } }
+    /** 缓存里现存的更新包，最近的排前面。设置页据此告诉用户还占着多少空间。 */
+    fun cachedDownloads(): List<File> =
+        context.cacheDir?.listFiles()
+            ?.filter(::isDownloadPackage)
+            ?.sortedByDescending { it.lastModified() }
+            .orEmpty()
+
+    /** 清掉所有更新包。新版装好后由 [UpdateCleanupReceiver] 调用，也可以手动触发。 */
+    fun purgeDownloads() {
+        cachedDownloads().forEach { runCatching { it.delete() } }
     }
+
+    private fun pruneOtherApks(keep: File) {
+        cachedDownloads().filter { it != keep }.forEach { runCatching { it.delete() } }
+    }
+
+    private fun isDownloadPackage(file: File): Boolean =
+        file.isFile && file.name.startsWith(APK_PREFIX) && file.name.endsWith(APK_SUFFIX)
 
     companion object {
         private const val APK_PREFIX = "CardsManager-"
+        private const val APK_SUFFIX = ".apk"
+
+        /** 进度回调最多这么密：再快也只是让 Compose 重复重组，看不见差别。 */
+        private const val PROGRESS_INTERVAL_MILLIS = 120L
 
         /** 一份完整安装包至少几十兆；小于 1MB 的文件只可能是残留，不能拿去安装。 */
         private const val MIN_APK_BYTES = 1L * 1024 * 1024

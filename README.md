@@ -17,7 +17,7 @@
 - 锁：6 位 PIN 数字键盘、密码、3×3 手势、指纹；启用指纹后进入应用自动弹出指纹提示，取消或失败回退凭据；可设置自动锁定时间。
 - 备份：导出明文 ZIP 或密码加密 ZIP（CMZ1），并从两种格式恢复；`cards.json` 保存裁切坐标、排序值与回收站状态（`trashedAt`），图片目录保存未裁切原图；支持合并或整包替换。
 - 主题与图标：默认浅色；跟随系统 / 浅色 / 深色；**经典 / 极简 / 暖调 / 海盐 / 森野 / 樱粉六套风格**，每套有自己的强调色、浅色底纹和一套应用图标（卡夹图形 + 各自配色）。桌面图标、锁定页图标、启动闪屏与设置里的图标预览共用同一套风格资源，切换后应用内立即生效，桌面图标由启动器在退出应用后刷新。应用级图标（`<application android:icon>`）安装后不能改，但**指纹认证的系统弹窗会用 `PromptInfo.setLogoRes` 显示当前风格的图标**（Android 15 起系统支持弹窗 logo；更老的系统版本弹窗本身不显示应用图标）。启动闪屏的底色跟随明暗模式（`values-night`），深色模式冷启动不会先闪一屏白。状态栏沉浸：根布局只保留系统导航栏内边距，各页面自己处理状态栏——浅色页内容从状态栏下方开始、图标保持深色，顶部遮罩同时盖住状态栏与工具栏两段（滚动内容不会从透明状态栏底下穿过去）；相机、裁切、扫码等深色全屏页把画面铺到状态栏底下并把系统栏图标翻成浅色，不再出现顶部浅色色带；卡片大图预览叠在根布局最上层而不是 Dialog（Dialog 的窗口会被系统栏内缩），黑底同样铺满状态栏与导航栏。
-- 更新：内置 OTA 检测，读取 GitHub Release 最新的 `v*` 标签与 APK 资源；默认使用 gh-proxy 加速源，可在设置里切换（GitHub 官方 / gh-proxy 加速 / 自定义 JSON 地址），支持启动时静默检测、下载进度与交给系统安装器；**已经下完但被用户在系统安装器上取消的包会留在缓存里，再次点更新直接拉起安装器**，不再重下几十兆；「打开发布页」一键在浏览器跳到最新 Release（gh-proxy 源下同样走代理），OTA 取不到版本时手动下载。卡片数据不参与上传，网络仅用于检测和下载安装包。
+- 更新：内置 OTA 检测，读取 GitHub Release 最新的 `v*` 标签与 APK 资源；默认使用 gh-proxy 加速源，可在设置里切换（GitHub 官方 / gh-proxy 加速 / 自定义 JSON 地址），支持启动时静默检测与交给系统安装器；**下载时显示实时速度、已下载字节与预计剩余时间**（速度按 700ms 窗口做指数平滑，回调节流到 8 次/秒）；**已经下完但被用户在系统安装器上取消的包会留在缓存里，再次点更新直接拉起安装器**，不再重下几十兆；新版装好后 `UpdateCleanupReceiver` 收到 `ACTION_MY_PACKAGE_REPLACED` 自动删掉缓存里的安装包，下载前也会清掉旧版本，所以缓存里最多只留一份还在用的包；「打开发布页」一键在浏览器跳到最新 Release（gh-proxy 源下同样走代理），OTA 取不到版本时手动下载。卡片数据不参与上传，网络仅用于检测和下载安装包。
 
 ## 截图
 
@@ -84,7 +84,8 @@ versionCode = MAJOR * 100000 + MINOR * 1000 + PATCH * 10
 检测逻辑在 `app/src/main/java/com/cardsmanager/app/update/`：
 
 - `UpdateChecker`：读取 `releases/latest`，解析 `tag_name` 与 `.apk` 资源，按 `MAJOR*100000 + MINOR*1000 + PATCH*10` 换算 versionCode，与已安装版本比较；draft / prerelease / 无 APK 的版本会被忽略。
-- `ApkInstaller`：下载到 `cacheDir`，经 `FileProvider`（authority `{applicationId}.updates`）交给系统安装器；安装前检查未知来源权限。
+- `ApkInstaller`：下载到 `cacheDir`（`/data/user/0/com.cardsmanager.app/cache/CardsManager-<version>.apk`），经 `FileProvider`（authority `{applicationId}.updates`）交给系统安装器；安装前检查未知来源权限。安装成功后由 `UpdateCleanupReceiver` 清理，下载前 `pruneOtherApks` 也会清掉其它版本的包，校验失败的半截包当场删除。
+- `DownloadProgress` / `SpeedSampler`：下载进度快照（已下载字节、总长、速度）与速度采样，都是纯函数，`DownloadProgressTest` 覆盖。
 - `UpdateChecker.releasePageUrl`：设置里的「打开发布页」用它拼出最新 Release 网页地址，gh-proxy 源下自动加代理前缀。
 - 四个设置项：更新源、自定义地址、启动时检查、忽略某版本（`SettingsStore`）。
 
@@ -103,6 +104,7 @@ versionCode = MAJOR * 100000 + MINOR * 1000 + PATCH * 10
 - 相机边框识别在低对比、复杂背景或非卡片场景可能退化为手动裁切；建议拍摄后检查四角。
 - OCR 结果需要人工确认，低清晰度、反光或遮挡会降低识别率。
 - 指纹与相机依赖设备能力；桌面图标切换后由启动器刷新，真机与部分厂商 ROM 可能延迟显示或需要重启启动器。
-- 指纹/权限等系统弹窗里的小图标取自应用级图标，安装后不可改，所以固定为中性配色，不随风格变化。
+- 指纹弹窗的 logo 只有 Android 15 及以上会显示（`PromptInfo.setLogoRes` 到 API 35 才转给系统），更老的系统弹窗里本来就不画应用图标；个别 ROM 读不出该 drawable 时会退回不带 logo 的弹窗，不会因此挡住认证。
+- 指纹密钥由 Keystore 的 `setUserAuthenticationRequired` 保护：加录 / 删除指纹、清掉锁屏凭据、换机恢复备份都会让系统作废它。旧版本会一直复用这份作废密钥，表现成指纹彻底用不了；现在检测到失效就删掉重建，并提示重新开启。
 - OTA 依赖 GitHub 或第三方代理可达；接口被限流（HTTP 403）或代理失效时换源或直接用「打开发布页」手动下载。第三方代理偶尔会把安装包截断，下载完成后会按 `Content-Length` 校验字节数，不完整会提示重试而不是把半截包交给安装器。
 - 大于 128 MB 的备份容器或超过 256 MB 的解压内容不会被导入，以避免异常文件和内存风险。

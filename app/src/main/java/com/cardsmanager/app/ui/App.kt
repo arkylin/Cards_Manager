@@ -169,6 +169,8 @@ private fun WalletRoot(settings: SettingsStore) {
     val lockType = remember(lockVersion) { crypto.lockType() }
     val pinLength = remember(lockVersion) { crypto.pinLength() }
     val biometricEnabled = remember(lockVersion) { crypto.isBiometricEnabled() }
+    // 只用来决定要不要自动弹指纹：手动点按钮照旧可点，弹出失败时把系统原话显示出来
+    val biometricAvailable = remember(lockVersion) { biometric?.canAuthenticate() == true }
 
     suspend fun enterSession() {
         withContext(Dispatchers.IO) { TransientDataCleaner.clean(context) }
@@ -262,7 +264,8 @@ private fun WalletRoot(settings: SettingsStore) {
                 !unlocked -> LockScreen(
                     lockType = lockType,
                     pinLength = pinLength,
-                    biometricEnabled = biometricEnabled && biometric?.canAuthenticate() == true,
+                    biometricEnabled = biometricEnabled,
+                    biometricAvailable = biometricAvailable,
                     icon = settings.themeStyle.toLauncherIcon(),
                     autoPromptSessionId = lockVersion,
                     submitting = submitting,
@@ -285,12 +288,14 @@ private fun WalletRoot(settings: SettingsStore) {
                             lockError = "此设备不支持指纹解锁"
                         } else {
                             lockError = null
-                            biometric.unlock { ok ->
-                                if (ok) {
+                            biometric.unlock { outcome ->
+                                if (outcome.ok) {
                                     AppLockGate.biometricAutoPrompt.markSucceeded(lockVersion)
                                     scope.launch { enterSession() }
                                 } else {
-                                    lockError = "指纹解锁未完成，请使用凭据"
+                                    // 用户取消不弹提示；真出问题就把系统说法给出来，才查得动
+                                    lockError = outcome.message
+                                    if (outcome.reset) lockVersion++
                                 }
                             }
                         }

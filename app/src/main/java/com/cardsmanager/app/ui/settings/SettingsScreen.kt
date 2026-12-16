@@ -552,48 +552,56 @@ fun SettingsScreen(
                                 )
                             }
                         }
-                        if (canBiometric) {
-                            ListDivider(startPadding = 16)
-                            Row(
-                                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Fingerprint,
-                                    contentDescription = null,
-                                    tint = colors.textTertiary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text("指纹解锁", color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        if (lockType == LockType.NONE) "先设置应用锁" else if (biometricEnabled) "已开启" else "未开启",
-                                        color = colors.textSecondary,
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                                WalletSwitch(
-                                    checked = biometricEnabled,
-                                    enabled = lockType != LockType.NONE,
-                                    contentDescription = "指纹解锁",
-                                    onCheckedChange = { checked ->
-                                        if (checked) {
-                                            biometric?.enable { ok ->
-                                                if (ok) {
-                                                    refreshSecurity()
-                                                    toast("指纹解锁已开启")
-                                                } else {
-                                                    toast("指纹启用失败")
-                                                }
-                                            }
-                                        } else {
-                                            crypto.disableBiometric()
-                                            refreshSecurity()
-                                        }
-                                    }
+                        ListDivider(startPadding = 16)
+                        // 这一行一直显示：指纹不可用时把系统给的原因写在这里，
+                        // 而不是整行消失让人以为功能没了
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.Fingerprint,
+                                contentDescription = null,
+                                tint = colors.textTertiary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("指纹解锁", color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    when {
+                                        lockType == LockType.NONE -> "先设置应用锁"
+                                        !canBiometric ->
+                                            biometric?.availabilityHint() ?: "系统当前不可用指纹"
+                                        biometricEnabled -> "已开启"
+                                        else -> "未开启"
+                                    },
+                                    color = colors.textSecondary,
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             }
+                            WalletSwitch(
+                                checked = biometricEnabled,
+                                enabled = lockType != LockType.NONE && canBiometric,
+                                contentDescription = "指纹解锁",
+                                onCheckedChange = { checked ->
+                                    if (checked) {
+                                        val helper = biometric
+                                        if (helper == null) {
+                                            toast("此设备不支持指纹解锁")
+                                        } else {
+                                            helper.enable { outcome ->
+                                                // 失败时旧密钥和状态可能已经被清掉，刷完再提示
+                                                refreshSecurity()
+                                                toast(outcome.message ?: "指纹解锁已开启")
+                                            }
+                                        }
+                                    } else {
+                                        crypto.disableBiometric()
+                                        refreshSecurity()
+                                    }
+                                }
+                            )
                         }
                         ListDivider(startPadding = 16)
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

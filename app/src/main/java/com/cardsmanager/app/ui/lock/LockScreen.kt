@@ -64,7 +64,9 @@ fun LockScreen(
     onSecret: (CharArray) -> Unit,
     onBiometric: () -> Unit,
     modifier: Modifier = Modifier,
-    autoPromptSessionId: Int = -1
+    autoPromptSessionId: Int = -1,
+    /** 系统现在能不能弹指纹。硬件/录入缺失时仍然留着手动按钮，点了给出具体原因 */
+    biometricAvailable: Boolean = true
 ) {
     val colors = LocalWalletColors.current
     var pin by remember { mutableStateOf("") }
@@ -86,8 +88,8 @@ fun LockScreen(
         }
     }
 
-    LaunchedEffect(autoPromptSessionId, biometricEnabled) {
-        if (biometricEnabled && autoPromptSessionId != -1 &&
+    LaunchedEffect(autoPromptSessionId, biometricEnabled, biometricAvailable) {
+        if (biometricEnabled && biometricAvailable && autoPromptSessionId != -1 &&
             AppLockGate.biometricAutoPrompt.shouldPrompt(autoPromptSessionId)) {
             AppLockGate.biometricAutoPrompt.markPrompted(autoPromptSessionId)
             onBiometric()

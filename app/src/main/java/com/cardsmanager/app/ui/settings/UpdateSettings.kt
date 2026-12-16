@@ -28,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,6 +56,7 @@ import com.cardsmanager.app.ui.theme.WalletDimens
 import com.cardsmanager.app.ui.theme.WalletShapes
 import com.cardsmanager.app.ui.theme.WalletSpacing
 import com.cardsmanager.app.update.ApkInstaller
+import com.cardsmanager.app.update.DownloadProgress
 import com.cardsmanager.app.update.UpdateChecker
 import com.cardsmanager.app.update.UpdateInfo
 import com.cardsmanager.app.update.UpdateSource
@@ -78,7 +78,7 @@ fun UpdateSettingsSection(
 
     var checking by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(0f) }
+    var progress by remember { mutableStateOf<DownloadProgress?>(null) }
     var available by remember { mutableStateOf<UpdateInfo?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
 
@@ -127,7 +127,7 @@ fun UpdateSettingsSection(
         available = null
         // 上次已经下完、只是在系统安装器上取消了：直接把那份包再交给安装器
         installer.existingDownload("CardsManager-${info.versionName}.apk")?.let { cached ->
-            progress = 1f
+            progress = null
             message = "正在打开安装器…"
             if (!installer.install(cached)) {
                 message = "无法启动安装器，请手动到设置中允许安装未知来源应用"
@@ -135,14 +135,14 @@ fun UpdateSettingsSection(
             return
         }
         downloading = true
-        progress = 0f
+        progress = null
         message = null
         scope.launch {
             runCatching {
                 // info.downloadUrl 在解析发版信息时已按更新源处理过
                 val url = info.downloadUrl
                 val fileName = "CardsManager-${info.versionName}.apk"
-                installer.download(url, fileName) { progress = it }
+                installer.download(url, fileName) { snapshot -> progress = snapshot }
             }.onSuccess { file ->
                 message = "正在打开安装器…"
                 if (!installer.install(file)) {
@@ -169,7 +169,7 @@ fun UpdateSettingsSection(
 
     SectionHeader(
         "更新",
-        supporting = "卡片数据始终留在本地；网络只用于检测与下载安装包。"
+        supporting = "卡片数据始终留在本地；安装包下载到应用缓存，装好后自动删除。"
     )
     GroupedSurface(modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth()) {
@@ -234,11 +234,39 @@ fun UpdateSettingsSection(
             }
 
             if (downloading) {
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = WalletSpacing.md),
-                    color = colors.accent
-                )
+                // 速度、已下载量、剩余时间都在这里：几十兆的包走代理要几十秒，
+                // 只有一根进度条看不出是卡住了还是在慢慢走
+                val snapshot = progress
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = WalletSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(WalletSpacing.xxs)
+                ) {
+                    LinearProgressIndicator(
+                        progress = { snapshot?.fraction ?: 0f },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = colors.accent
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            snapshot?.headline ?: "正在连接更新源…",
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (snapshot != null) {
+                            Text(
+                                snapshot.detail,
+                                color = colors.textTertiary,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(WalletSpacing.xs))
             }
 

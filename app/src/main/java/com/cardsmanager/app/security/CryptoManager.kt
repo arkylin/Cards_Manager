@@ -20,6 +20,18 @@ enum class LockType { NONE, PIN, PASSWORD, PATTERN }
 
 enum class BootstrapResult { UNLOCKED, LOCKED, KEY_LOST }
 
+/**
+ * 指纹密钥当前的状态。Keystore 里 setUserAuthenticationRequired 的密钥会被系统作废：
+ * 加录/删除指纹、清掉锁屏凭据、换机恢复备份都会让它失效，此后 init 直接抛
+ * KeyPermanentlyInvalidatedException。以前这里把它当成“随便一个异常 → null”，
+ * 于是旧密钥被一直复用，界面上就表现成指纹彻底用不了。
+ */
+enum class BiometricKeyState { READY, NOT_ENABLED, KEY_MISSING, KEY_INVALIDATED, CIPHER_FAILED }
+
+class BiometricCipher(val cipher: Cipher?, val state: BiometricKeyState) {
+    val ready: Boolean get() = cipher != null && state == BiometricKeyState.READY
+}
+
 class CryptoManager(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -160,11 +172,24 @@ class CryptoManager(context: Context) {
         null
     }
 
-    fun prepareBiometricEncryptCipher(): Cipher? = try {
-        val key = createBiometricKey() ?: return null
-        Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key) }
-    } catch (_: Throwable) {
-        null
+    /**
+     * 准备一把用于“启用指纹”的加密 Cipher。旧密钥初始化失败说明它已被系统作废，
+     * 留着只会让启用永远失败，所以就地删掉重建：用户点一次开关就能恢复。
+     */
+    fun prepareBiometricEncryptCipher(): BiometricCipher {
+        existingBiometricKey()?.let { key ->
+            initBiometricCipher(Cipher.ENCRYPT_MODE, key, null)?.let {
+                return BiometricCipher(it, BiometricKeyState.READY)
+            }
+            deleteBiometricKey()
+        }
+        val fresh = generateBiometricKey()
+            ?: return BiometricCipher(null, BiometricKeyState.KEY_MISSING)
+        val cipher = initBiometricCipher(Cipher.ENCRYPT_MODE, fresh, null)
+        return BiometricCipher(
+            cipher,
+            if (cipher == null) BiometricKeyState.CIPHER_FAILED else BiometricKeyState.READY
+        )
     }
 
     fun completeBiometricSetup(cipher: Cipher): Boolean {
@@ -183,17 +208,22 @@ class CryptoManager(context: Context) {
         }
     }
 
-    fun prepareBiometricDecryptCipher(): Cipher? {
-        val blob = prefs.getString(KEY_WRAPPED_BIO, null)?.let(::unbase64) ?: return null
-        val iv = extractIv(blob) ?: return null
-        return try {
-            val key = existingBiometricKey() ?: return null
-            Cipher.getInstance(TRANSFORMATION).apply {
-                init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv))
-            }
-        } catch (_: Throwable) {
-            null
+    fun prepareBiometricDecryptCipher(): BiometricCipher {
+        val blob = prefs.getString(KEY_WRAPPED_BIO, null)?.let(::unbase64)
+            ?: return BiometricCipher(null, BiometricKeyState.NOT_ENABLED)
+        val iv = extractIv(blob) ?: return BiometricCipher(null, BiometricKeyState.NOT_ENABLED)
+        val key = existingBiometricKey()
+        if (key == null) {
+            // 密钥没了，这份包裹永远解不开：清掉状态回到“未开启”，让用户重新开一次
+            deleteBiometricKey()
+            return BiometricCipher(null, BiometricKeyState.KEY_MISSING)
         }
+        val cipher = initBiometricCipher(Cipher.DECRYPT_MODE, key, iv)
+        if (cipher == null) {
+            deleteBiometricKey()
+            return BiometricCipher(null, BiometricKeyState.KEY_INVALIDATED)
+        }
+        return BiometricCipher(cipher, BiometricKeyState.READY)
     }
 
     fun completeBiometricUnlock(cipher: Cipher): Boolean {
@@ -210,6 +240,8 @@ class CryptoManager(context: Context) {
                 true
             }
         } catch (_: Throwable) {
+            // 指纹已经通过却解不开包裹：密钥和包裹对不上，只能重新启用一次
+            deleteBiometricKey()
             false
         }
     }
@@ -309,8 +341,15 @@ class CryptoManager(context: Context) {
         null
     }
 
-    private fun createBiometricKey(): SecretKey? {
-        existingBiometricKey()?.let { return it }
+    private fun initBiometricCipher(mode: Int, key: SecretKey, iv: ByteArray?): Cipher? = try {
+        Cipher.getInstance(TRANSFORMATION).apply {
+            if (iv == null) init(mode, key) else init(mode, key, GCMParameterSpec(TAG_BITS, iv))
+        }
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun generateBiometricKey(): SecretKey? {
         return try {
             val builder = KeyGenParameterSpec.Builder(
                 ALIAS_BIOMETRIC,
@@ -330,9 +369,9 @@ class CryptoManager(context: Context) {
                 @Suppress("DEPRECATION")
                 builder.setUserAuthenticationValidityDurationSeconds(-1)
             }
-            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-            generator.init(builder.build())
-            generator.generateKey()
+            KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+                .apply { init(builder.build()) }
+                .generateKey()
         } catch (_: Throwable) {
             null
         }
