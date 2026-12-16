@@ -37,6 +37,34 @@ enum class CardFaceMode {
     }
 }
 
+/** 已展开的卡片再次被轻点时做什么：看大图还是进编辑。 */
+enum class ExpandedTapAction(val label: String) {
+    VIEW_PHOTO("看大图"),
+    EDIT("编辑卡片");
+
+    companion object {
+        fun fromName(value: String?): ExpandedTapAction =
+            entries.firstOrNull { it.name == value } ?: VIEW_PHOTO
+    }
+}
+
+/**
+ * 堆叠长度：卡片堆叠时每张卡露出的高度。
+ * 「整卡」= 每张都完整显示（只叠 16dp 边），其余三个值把卡堆压短。
+ */
+enum class CardSliceHeight(val value: Int) {
+    FULL(0),
+    ROOMY(120),
+    STANDARD(100),
+    COMPACT(80);
+
+    val label: String get() = if (value == 0) "整卡" else "${value}dp"
+
+    companion object {
+        fun fromDp(value: Int?): CardSliceHeight =
+            entries.firstOrNull { it.value == value } ?: FULL
+    }
+}
 
 enum class LockTimeout(val seconds: Int, val label: String) {
     IMMEDIATE(0, "立即"),
@@ -63,6 +91,16 @@ class SettingsStore(context: Context) {
 
     var cardFaceMode by mutableStateOf(
         CardFaceMode.fromName(prefs.getString(KEY_CARD_FACE_MODE, null))
+    )
+        private set
+
+    var cardSliceHeight by mutableStateOf(
+        CardSliceHeight.fromDp(prefs.getInt(KEY_CARD_SLICE_HEIGHT, -1))
+    )
+        private set
+
+    var expandedTapAction by mutableStateOf(
+        ExpandedTapAction.fromName(prefs.getString(KEY_EXPANDED_TAP_ACTION, null))
     )
         private set
 
@@ -111,6 +149,15 @@ class SettingsStore(context: Context) {
         prefs.edit().putString(KEY_CARD_FACE_MODE, mode.name).apply()
     }
 
+    fun updateCardSliceHeight(height: CardSliceHeight) {
+        cardSliceHeight = height
+        prefs.edit().putInt(KEY_CARD_SLICE_HEIGHT, height.value).apply()
+    }
+
+    fun updateExpandedTapAction(action: ExpandedTapAction) {
+        expandedTapAction = action
+        prefs.edit().putString(KEY_EXPANDED_TAP_ACTION, action.name).apply()
+    }
 
     fun updateLockTimeout(timeout: LockTimeout) {
         lockTimeout = timeout
@@ -153,7 +200,9 @@ class SettingsStore(context: Context) {
         private const val KEY_THEME_STYLE = "theme_style"
         private const val KEY_STACK_CARDS = "stack_cards"
         private const val KEY_CARD_FACE_MODE = "card_face_mode"
-            private const val KEY_LOCK_TIMEOUT = "lock_timeout_seconds"
+        private const val KEY_CARD_SLICE_HEIGHT = "card_slice_height"
+        private const val KEY_EXPANDED_TAP_ACTION = "expanded_tap_action"
+        private const val KEY_LOCK_TIMEOUT = "lock_timeout_seconds"
         private const val KEY_UPDATE_SOURCE = "update_source"
         private const val KEY_CUSTOM_UPDATE_URL = "custom_update_url"
         private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"

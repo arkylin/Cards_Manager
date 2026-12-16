@@ -84,6 +84,7 @@ import com.cardsmanager.app.scan.CardTextRecognizer
 import com.cardsmanager.app.scan.CardTextSuggestions
 import com.cardsmanager.app.security.WalletSecurity
 import com.cardsmanager.app.settings.CardFaceMode
+import com.cardsmanager.app.settings.ExpandedTapAction
 import com.cardsmanager.app.settings.LauncherIcon
 import com.cardsmanager.app.settings.LauncherIconController
 import com.cardsmanager.app.settings.SettingsStore
@@ -716,6 +717,9 @@ private fun WalletSession(
                         },
                         stacked = settings.stackCards,
                         showCardPhoto = settings.cardFaceMode == CardFaceMode.PHOTO,
+                        cardSliceHeight = settings.cardSliceHeight.value.dp,
+                        expandedOpensEditor =
+                            settings.expandedTapAction == ExpandedTapAction.EDIT,
                         onTrash = { card ->
                             scope.launch {
                                 if (store.moveToTrash(card)) {

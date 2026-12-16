@@ -88,10 +88,10 @@ fun WalletCardFace(
     expanded: Boolean,
     onFlip: () -> Unit,
     onSelect: () -> Unit,
-    onCollapse: () -> Unit,
     onEdit: () -> Unit,
     cardHeight: Dp = WalletDimens.cardHeight,
-    collapseOnTap: Boolean = true,
+    /** 已展开的卡片再次轻点时进编辑（true）还是看大图（false），由设置决定。 */
+    expandedOpensEditor: Boolean = false,
     showPhoto: Boolean = true,
     /** 被长按拿起、正在拖动排序：加一层抬升阴影，看起来离开了卡堆。 */
     lifted: Boolean = false,
@@ -258,17 +258,17 @@ fun WalletCardFace(
                 indication = null,
                 role = Role.Button,
                 onClickLabel = when {
-                    !expanded -> "置顶这张卡片"
-                    collapseOnTap -> "收起这张卡片"
-                    hasMedia -> "查看大图"
-                    else -> "卡片"
+                    !expanded -> "展开这张卡片"
+                    expandedOpensEditor || !hasMedia -> "编辑卡片"
+                    else -> "查看大图"
                 },
                 onClick = {
-                    // 点一下打开，再点一下合上；平铺模式没有合上这回事，轻点仍然看大图
+                    // 轻点先展开；已经展开时按设置进编辑或看大图。
+                    // 收起靠轻点下一张卡（底部把手）或点别的卡，这样「再点一下」不会只是缩回去
                     when {
                         !expanded -> onSelect()
-                        collapseOnTap -> onCollapse()
-                        hasMedia -> showFullPhoto()
+                        expandedOpensEditor || !hasMedia -> onEdit()
+                        else -> showFullPhoto()
                     }
                 }
             )
@@ -278,9 +278,10 @@ fun WalletCardFace(
             .semantics(mergeDescendants = true) {
                 contentDescription = when {
                     !expanded -> "卡片 ${card.name}，轻点展开，长按拖动排序或打开操作菜单"
-                    collapseOnTap ->
-                        "卡片 ${card.name}，左右滑动切换正反面，轻点收起，长按拖动排序或打开操作菜单"
-                    else -> "卡片 ${card.name}，左右滑动切换正反面，长按拖动排序或打开操作菜单"
+                    else -> {
+                        val action = if (expandedOpensEditor || !hasMedia) "编辑" else "查看大图"
+                        "卡片 ${card.name}，左右滑动切换正反面，轻点$action，长按拖动排序或打开操作菜单"
+                    }
                 }
                 stateDescription = if (backVisible) "背面" else "正面"
             }

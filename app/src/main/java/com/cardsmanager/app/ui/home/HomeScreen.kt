@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cardsmanager.app.model.CardRecord
 import com.cardsmanager.app.model.CardTheme
@@ -77,6 +78,8 @@ fun HomeScreen(
     onMove: (Int, Int) -> Unit = { _, _ -> },
     stacked: Boolean = true,
     showCardPhoto: Boolean = true,
+    cardSliceHeight: Dp = 0.dp,
+    expandedOpensEditor: Boolean = false,
     availableUpdateVersion: String? = null,
     onUpdateClick: () -> Unit = {},
     onTrash: (CardRecord) -> Unit = {},
@@ -146,6 +149,8 @@ fun HomeScreen(
                         onMove = onMove,
                         stacked = stacked,
                         showPhoto = showCardPhoto,
+                        sliceHeight = cardSliceHeight,
+                        expandedOpensEditor = expandedOpensEditor,
                         onRequestActions = { card -> actionCard = card }
                     )
                 }

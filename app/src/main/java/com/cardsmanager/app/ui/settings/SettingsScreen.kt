@@ -84,6 +84,8 @@ import com.cardsmanager.app.security.AppLockGate
 import com.cardsmanager.app.security.CryptoManager
 import com.cardsmanager.app.security.LockType
 import com.cardsmanager.app.settings.CardFaceMode
+import com.cardsmanager.app.settings.CardSliceHeight
+import com.cardsmanager.app.settings.ExpandedTapAction
 import com.cardsmanager.app.settings.LockTimeout
 import com.cardsmanager.app.settings.SettingsStore
 import com.cardsmanager.app.settings.ThemeMode
@@ -475,6 +477,45 @@ fun SettingsScreen(
                                 onCheckedChange = settings::updateStackCards,
                                 contentDescription = "卡片堆叠",
                                 modifier = Modifier.testTag("settings_stack_cards")
+                            )
+                        }
+                        ListDivider(startPadding = 0)
+                        Column(verticalArrangement = Arrangement.spacedBy(WalletSpacing.xs)) {
+                            Text(
+                                "堆叠长度",
+                                color = if (settings.stackCards) colors.textPrimary else colors.textTertiary,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                "未展开的卡露出的高度；选「整卡」则每张都完整显示，卡片多时调小更省纵向空间",
+                                color = colors.textSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            SegmentedControl(
+                                options = CardSliceHeight.entries.map { it to it.label },
+                                selected = settings.cardSliceHeight,
+                                onSelect = settings::updateCardSliceHeight,
+                                enabled = settings.stackCards,
+                                modifier = Modifier.testTag("settings_slice_height")
+                            )
+                        }
+                        ListDivider(startPadding = 0)
+                        Column(verticalArrangement = Arrangement.spacedBy(WalletSpacing.xs)) {
+                            Text(
+                                "再次轻点已展开的卡",
+                                color = colors.textPrimary,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                "轻点先把卡片展开（置顶），再点一下就做这里选的动作；收起改点底部把手下拉下一张",
+                                color = colors.textSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            SegmentedControl(
+                                options = ExpandedTapAction.entries.map { it to it.label },
+                                selected = settings.expandedTapAction,
+                                onSelect = settings::updateExpandedTapAction,
+                                modifier = Modifier.testTag("settings_expanded_tap")
                             )
                         }
                     }
